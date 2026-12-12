@@ -1,0 +1,56 @@
+# Chess Pairings & Results
+
+Mobile-first viewer for [Chess-Results](https://chess-results.com) board pairings. Pick a tournament, switch rounds, see who plays whom and the recorded result. Shareable URLs:
+
+```
+https://<github-user>.github.io/<repo>/?tournament=tnr1550738&round=1
+```
+
+Scope is deliberately narrow: pairings and results only (no standings, profiles, logins or analysis).
+
+## How it works
+
+Chess-Results sends **no CORS headers** (verified with `curl -H Origin:` and a real browser `fetch` from another origin: blocked), so a static page cannot read it directly. Architecture:
+
+- `index.html`, `src/` – static Vite frontend, hosted on GitHub Pages.
+- `worker/index.js` – Cloudflare Worker `GET /api/pairings?tournament=tnr…&round=N`. Accepts **only** a validated ID and round, builds the upstream URL itself (`https://s2.chess-results.com/<id>.aspx?lan=1&art=2&rd=<n>&SNode=S0`), never accepts URLs, has an 8 s timeout, a 2 MB response cap, a 60 s bounded in-memory cache (200 entries; deterministic errors 30 s; upstream failures never cached), exact-origin CORS allow-list, and reports blocks/rate limits as errors instead of working around them. `robots.txt` on the source allows general crawling.
+- `shared/` – ID validation, source URL construction and the HTML parser (pure, no UI/network), used by the Worker, the frontend and tests.
+
+Parser notes (observed on the live page): tournament name = first `<h2>`; rounds come from the "Board Pairings" row (`Rd.N`, total as `Rd.2/6`), only rounds listed there are offered; columns are found by header (`Bo.`, `White`, `Result`, `Black`); the source emits malformed cells (`<td & colsp …>`), so cells are split tolerantly. Results are shown exactly as reported: `+ - -` / `- - +` / `- - -` are forfeits (the last is a double forfeit), a `bye` opponent is a bye, and **pending means only** "pairing present, result cell empty". Layouts without White/Black/Result headers (e.g. team events) are reported as unsupported.
+
+## Local setup
+
+```bash
+npm install
+npm run api:dev        # local stand-in for the Worker on :8787 (same handler code)
+npm run dev            # frontend on http://localhost:5173 (uses VITE_API_BASE from .env.local)
+cp .env.example .env.local   # VITE_API_BASE=http://localhost:8787
+```
+
+## Tests
+
+```bash
+npm test
+```
+
+Fixtures in `test/fixtures/` are real pages with player names replaced: completed games, forfeits, double forfeit, bye (round 1), pending (round 2), unpublished round, round past total, unknown tournament; plus inline tests for unsupported layouts and header-based column lookup.
+
+## Deploy the Worker (Cloudflare, free plan is enough)
+
+1. Edit `worker/wrangler.toml`: set `ALLOWED_ORIGINS` to `https://<github-user>.github.io` (exact origin, comma-separate more).
+2. `cd worker && npx wrangler login && npx wrangler deploy`
+3. Note the URL, e.g. `https://chess-pairings-api.<subdomain>.workers.dev`. Check: `curl "<url>/api/pairings?tournament=tnr1550738&round=1"`.
+
+No credentials are stored in this repo; `wrangler login` keeps them locally.
+
+## Deploy the frontend (GitHub Pages)
+
+1. Repo → Settings → Pages → Source: **GitHub Actions**.
+2. Repo → Settings → Secrets and variables → Actions → **Variables** → add `API_BASE` = the Worker URL (no trailing slash). It is public, so a variable, not a secret.
+3. Push to `main` (or run the workflow). `.github/workflows/deploy.yml` runs tests, builds with `BASE_PATH=/<repo>/` and publishes.
+4. Re-run the workflow after changing `API_BASE`.
+
+## Limits
+
+- Cache is per Worker isolate, so a result can be up to ~60 s old; "Refresh Results" re-requests within that bound.
+- "Data retrieved" is when the Worker fetched the page, not when the result was officially published. The source's own "last update" text is shown separately when present.

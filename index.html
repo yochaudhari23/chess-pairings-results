@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Chess-Results board pairings and recorded results, round by round." />
+  <title>Chess Pairings &amp; Results</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%99%9E%3C/text%3E%3C/svg%3E" />
+  <script type="module" src="/src/main.js"></script>
+</head>
+<body>
+  <a class="skip" href="#results">Skip to pairings</a>
+  <header class="site">
+    <h1>Chess Pairings &amp; Results</h1>
+  </header>
+
+  <main>
+    <form id="tournament-form" class="panel" novalidate>
+      <label for="tournament-input">Chess-Results tournament URL or ID</label>
+      <div class="row">
+        <input id="tournament-input" name="tournament" type="text" inputmode="url" autocomplete="off"
+               autocapitalize="off" spellcheck="false" placeholder="tnr1550738 or a chess-results.com link"
+               aria-describedby="tournament-help tournament-error" />
+        <button type="submit" class="primary">Load</button>
+      </div>
+      <p id="tournament-help" class="hint">Example: <button type="button" id="example" class="linklike">tnr1550738</button></p>
+      <p id="tournament-error" class="error" role="alert" hidden></p>
+    </form>
+
+    <section id="view" hidden aria-labelledby="t-name">
+      <h2 id="t-name"></h2>
+      <div class="controls" role="group" aria-label="Round and actions">
+        <div class="round-nav">
+          <button type="button" id="prev" aria-label="Previous round">‹</button>
+          <label for="round-select" class="sr">Round</label>
+          <select id="round-select"></select>
+          <button type="button" id="next" aria-label="Next round">›</button>
+        </div>
+        <div class="actions">
+          <button type="button" id="refresh">Refresh Results</button>
+          <button type="button" id="copy">Copy Link</button>
+          <a id="source-link" href="#" target="_blank" rel="noopener noreferrer">Open on Chess-Results<span class="sr"> (opens in a new tab)</span></a>
+        </div>
+      </div>
+      <p id="copy-status" class="hint" role="status"></p>
+    </section>
+
+    <section id="results" tabindex="-1" aria-live="polite">
+      <div id="filter-wrap" hidden>
+        <label for="filter">Filter players in this round</label>
+        <input id="filter" type="search" autocomplete="off" placeholder="Player name" />
+      </div>
+      <p id="status" class="status" role="status"></p>
+      <div id="board-list"></div>
+      <p id="retrieved" class="hint"></p>
+    </section>
+  </main>
+
+  <footer class="site">
+    <p>Data is read from <a href="https://chess-results.com" rel="noopener noreferrer">Chess-Results</a>. This is an unofficial viewer; always check the original page for official results.</p>
+  </footer>
+</body>
+</html>
