@@ -322,3 +322,12 @@ header.site::after {
   background: repeating-conic-gradient(var(--foreground) 0 25%, transparent 0 50%) 0 0 / 1rem 1rem;
 }
 @media (min-width: 720px) { .watermark { width: 10rem; height: 10rem; right: 1.5rem; } h1 { font-size: 2rem; } .logo { width: 3.25rem; height: 3.25rem; } }
+
+/* Phones: these five buttons show only their icon (the text stays as the accessible name) */
+@media (max-width: 719.98px) {
+  .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #refresh, #copy, #source-link, #change-tournament, .cmp-link { padding: 0; width: 2.75rem; min-width: 2.75rem; }
+  .actions { display: flex; gap: .5rem; }
+  .actions a.secondary { grid-column: auto; }
+  .res .cmp-link { padding: 0; width: 2.5rem; min-height: 2.5rem; }
+}

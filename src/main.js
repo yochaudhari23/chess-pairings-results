@@ -130,9 +130,9 @@ function compareLink(b) {
   const c = b.blackInfo?.snr;
   if (!a || !c || a === c) return '';
   const pair = { a, b: c };
-  return node('a', { class: 'secondary cmp-link', href: urlFor(current.tournament, current.round, current.view, filterValue(), { compare: pair }).href, 'data-compare': `${a}-${c}` },
+  return node('a', { class: 'secondary cmp-link', title: 'Compare these players', href: urlFor(current.tournament, current.round, current.view, filterValue(), { compare: pair }).href, 'data-compare': `${a}-${c}` },
     icon('M8 3 4 7l4 4', 'M4 7h16', 'm16 21 4-4-4-4', 'M20 17H4'),
-    'Compare', node('span', { class: 'sr' }, ` ${displayName(b.white).replace(/,\s*$/, '')} and ${displayName(b.black).replace(/,\s*$/, '')}`));
+    node('span', { class: 'lbl' }, 'Compare'), node('span', { class: 'sr' }, ` ${displayName(b.white).replace(/,\s*$/, '')} and ${displayName(b.black).replace(/,\s*$/, '')}`));
 }
 
 function renderPairings(q) {
@@ -862,3 +862,6 @@ el.copy.addEventListener('click', async () => {
 });
 window.addEventListener('popstate', () => route('none'));
 route('replace');
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {}));
+}

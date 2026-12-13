@@ -15,6 +15,8 @@ export default defineConfig(({ mode }) => {
     `connect-src ${api || "'none'"}`,
     "base-uri 'none'",
     "form-action 'none'",
+    "manifest-src 'self'",
+    "worker-src 'self'",
   ].join('; ');
   return {
     base: process.env.BASE_PATH || '/',

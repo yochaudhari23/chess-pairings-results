@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#171717" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <meta name="description" content="Chess Knight: Chess-Results pairings, results and rankings, round by round." />
   <title>Chess Knight</title>
   <!--CSP-->
@@ -18,7 +21,7 @@
   </header>
 
   <main>
-    <button type="button" id="change-tournament" class="secondary" hidden>Load another tournament</button>
+    <button type="button" id="change-tournament" class="secondary" title="Load another tournament" hidden><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M12 5v14'/><path d='M5 12h14'/></svg><span class="lbl">Load another tournament</span></button>
     <form id="tournament-form" class="panel" novalidate>
       <label for="tournament-input">Chess-Results tournament URL or ID</label>
       <div class="row">
@@ -50,9 +53,9 @@
           <button type="button" id="next" class="icon-btn" aria-label="Next round"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='m9 18 6-6-6-6'/></svg></button>
         </div>
         <div class="actions">
-          <button type="button" id="refresh" class="secondary"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M20 12a8 8 0 1 1-2.34-5.66'/><path d='M20 4v5h-5'/></svg><span>Refresh Results</span></button>
-          <button type="button" id="copy" class="secondary"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x='9' y='9' width='11' height='11' rx='2'/><path d='M5 15V6a2 2 0 0 1 2-2h9'/></svg><span>Copy Link</span></button>
-          <a id="source-link" class="secondary" href="#" target="_blank" rel="noopener noreferrer"><span>Open on Chess-Results<span class="sr"> (opens in a new tab)</span></span><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M14 4h6v6'/><path d='M20 4 10 14'/><path d='M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4'/></svg></a>
+          <button type="button" id="refresh" class="secondary" title="Refresh Results"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M20 12a8 8 0 1 1-2.34-5.66'/><path d='M20 4v5h-5'/></svg><span class="lbl">Refresh Results</span></button>
+          <button type="button" id="copy" class="secondary" title="Copy Link"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x='9' y='9' width='11' height='11' rx='2'/><path d='M5 15V6a2 2 0 0 1 2-2h9'/></svg><span class="lbl">Copy Link</span></button>
+          <a id="source-link" class="secondary" title="Open on Chess-Results" href="#" target="_blank" rel="noopener noreferrer"><span><span class="lbl">Open on Chess-Results</span><span class="sr"> (opens in a new tab)</span></span><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M14 4h6v6'/><path d='M20 4 10 14'/><path d='M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4'/></svg></a>
         </div>
       </div>
       <p id="copy-status" class="hint" role="status"></p>
