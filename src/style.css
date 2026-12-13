@@ -256,3 +256,12 @@ abbr.title {
 .links ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .375rem; font-size: .875rem; }
 .links p { margin: .75rem 0 0; }
 #back-to-list { justify-self: start; }
+
+/* Other tournaments list */
+.links h4 { margin: 1.25rem 0 .5rem; font-size: .875rem; font-weight: 600; }
+.links #pt-body > p { margin: 0 0 .75rem; }
+.t-list { list-style: none; margin: 0 0 .75rem; padding: 0; border-top: 1px solid var(--border); }
+.t-list li { padding: .625rem 0; border-bottom: 1px solid var(--border); display: grid; gap: .125rem; }
+.t-name { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-weight: 500; font-size: .9375rem; }
+.t-list .note { font-size: .8125rem; }
+#pt-more, #pt-retry { margin-top: .25rem; }

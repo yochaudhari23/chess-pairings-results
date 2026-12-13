@@ -190,3 +190,54 @@ test('snrOf / classifyPlayerResult', () => {
   assert.equal(classifyPlayerResult('-', 'A').outcome, 'loss');
   assert.equal(classifyPlayerResult('', 'A').kind, 'pending');
 });
+
+import { parseSearchForm, parsePlayerSearch, selectPlayerTournaments, normalizePlayerName, nameSearchFields } from '../shared/parser.js';
+
+test('search form: hidden ASP.NET state is extracted', () => {
+  const f = parseSearchForm(fx('search-form'));
+  assert.deepEqual(Object.keys(f).sort(), ['__EVENTVALIDATION', '__VIEWSTATE', '__VIEWSTATEGENERATOR']);
+  assert.ok(f.__VIEWSTATE.length > 100);
+  assert.throws(() => parseSearchForm('<form></form>'), PairingsError);
+});
+
+test('player search by FIDE ID: every row, newest first, varied spellings kept', () => {
+  const r = parsePlayerSearch(fx('search-by-fide'));
+  assert.equal(r.found, 169);
+  assert.equal(r.rows.length, 169);
+  assert.deepEqual(r.rows[0], {
+    name: 'Abe Sampleton, Neil', fideId: '12345678', federation: 'IND', club: null,
+    tournament: { id: 'tnr583293', name: 'Asia Youth Chess Championship' }, snr: 138,
+    endDate: '2021-10-31', rank: '92', rounds: '9', players: '210',
+  });
+  const s = selectPlayerTournaments(r.rows, { fideId: '12345678', name: 'whatever' });
+  assert.equal(s.matchedBy, 'fide');
+  assert.equal(s.tournaments.length, 169);
+  assert.ok(s.tournaments.some((t) => t.id === 'tnr1550733')); // includes the current tournament
+  const dates = s.tournaments.map((t) => t.endDate);
+  assert.deepEqual(dates, [...dates].sort().reverse());
+  assert.ok(new Set(s.tournaments.map((t) => t.playedAs)).size > 3);
+});
+
+test('player search by name: only exact name + federation matches are kept', () => {
+  const prefix = parsePlayerSearch(fx('search-by-name-prefix'));
+  assert.ok(new Set(prefix.rows.map((x) => x.name)).size > 5); // the source matches surname prefixes
+  const none = selectPlayerTournaments(prefix.rows, { name: 'Alex Tom Testname,', federation: 'IND' });
+  assert.equal(none.tournaments.length, 0); // "Testname, Alex" is a different spelling, not assumed to be the same person
+  const exact = selectPlayerTournaments(parsePlayerSearch(fx('search-by-exact-name')).rows, { name: 'Alex Tom Testname,', federation: 'IND' });
+  assert.equal(exact.matchedBy, 'name');
+  assert.equal(exact.tournaments.length, 5);
+  assert.equal(exact.tournaments[0].name, 'Next Move Chess Tournament – S'); // shortened by the source, kept as reported
+  assert.equal(selectPlayerTournaments(prefix.rows, { name: 'Testname, Kim', federation: 'USA' }).tournaments.length, 0);
+});
+
+test('name helpers', () => {
+  assert.equal(normalizePlayerName('  Alex  Tom Testname, '), 'alex tom testname');
+  assert.equal(normalizePlayerName('Sampleton,Neil'), normalizePlayerName('sampleton, neil'));
+  assert.deepEqual(nameSearchFields('Sampleton, Neil Abe'), { last: 'Sampleton', first: 'Neil Abe' });
+  assert.deepEqual(nameSearchFields('Alex Tom Testname,'), { last: 'Alex Tom Testname', first: '' });
+});
+
+test('player search: empty or unrecognised result', () => {
+  assert.deepEqual(parsePlayerSearch('<h2>Player-Database of Chess-Results</h2> With this selection 0 players were found.'), { found: 0, rows: [] });
+  assert.throws(() => parsePlayerSearch('<html>maintenance</html>'), PairingsError);
+});

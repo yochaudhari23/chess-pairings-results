@@ -1,17 +1,24 @@
 // Cloudflare Worker -> normalized JSON:
 //   GET /api/pairings?tournament=tnr123&round=1
 //   GET /api/ranking?tournament=tnr123&round=1
-//   GET /api/player?tournament=tnr123&player=12      (player = Chess-Results starting number)
-// Accepts ONLY a validated tournament ID + round/player number and builds the upstream URL itself
-// (fixed approved host); never forwards arbitrary URLs.
+//   GET /api/player?tournament=tnr123&player=12              (player = Chess-Results starting number)
+//   GET /api/player-tournaments?tournament=tnr123&player=12  (that player's tournaments in the Chess-Results player database)
+// Accepts ONLY a validated tournament ID + round/player number and builds every upstream URL itself
+// (fixed approved host); never forwards arbitrary URLs or client-supplied search terms.
 import { normalizeTournamentId, parseRound, parsePlayerNo } from '../shared/ids.js';
-import { buildSourceUrl, buildPlayerUrl } from '../shared/source.js';
-import { parsePairingsPage, parseRankingPage, parsePlayerPage, PairingsError } from '../shared/parser.js';
+import { buildSourceUrl, buildPlayerUrl, PLAYER_SEARCH_URL } from '../shared/source.js';
+import {
+  parsePairingsPage, parseRankingPage, parsePlayerPage, parseSearchForm, parsePlayerSearch,
+  selectPlayerTournaments, nameSearchFields, normalizePlayerName, PairingsError,
+} from '../shared/parser.js';
 
 const UPSTREAM_TIMEOUT_MS = 8000;
 const MAX_UPSTREAM_BYTES = 2_000_000;
 const OK_TTL_MS = 60_000; // bounded freshness: a result is at most ~60 s old
 const ERR_TTL_MS = 30_000; // deterministic errors only (never upstream failures)
+const SEARCH_TTL_MS = 60 * 60_000; // a player's tournament history changes slowly; each search costs 2 upstream requests
+const SEARCH_MAX_ROWS = '2'; // the form's "Maximum number of lines" option value for 500
+const SEARCH_ROW_CAP = 500;
 const CACHE_MAX_ENTRIES = 200;
 const USER_AGENT = 'ChessPairingsResults/1.0 (read-only pairings viewer)';
 
@@ -54,11 +61,14 @@ function json(request, env, status, body, maxAgeSec = 0) {
 
 const errBody = (code, message, extra = {}) => ({ error: { code, message }, ...extra });
 
-async function fetchUpstream(url) {
+/** One request to the approved host. Blocks, rate limits and redirects are reported, never worked around. */
+async function fetchUpstream(url, { method = 'GET', body = null, headers = {} } = {}) {
   let res;
   try {
     res = await fetch(url, {
-      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html', 'Accept-Language': 'en' },
+      method,
+      body,
+      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html', 'Accept-Language': 'en', ...headers },
       redirect: 'manual',
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
@@ -67,7 +77,6 @@ async function fetchUpstream(url) {
     throw new PairingsError(timeout ? 'upstream_timeout' : 'upstream_error',
       timeout ? 'Chess-Results took too long to respond.' : 'Could not reach Chess-Results.');
   }
-  // Blocks, rate limits and redirects are reported, never worked around.
   if (res.status !== 200) {
     throw new PairingsError('upstream_error', `Chess-Results answered with HTTP ${res.status}. Try again later.`);
   }
@@ -75,34 +84,120 @@ async function fetchUpstream(url) {
   if (len > MAX_UPSTREAM_BYTES) throw new PairingsError('upstream_error', 'Chess-Results response was unexpectedly large.');
   const html = await res.text();
   if (html.length > MAX_UPSTREAM_BYTES) throw new PairingsError('upstream_error', 'Chess-Results response was unexpectedly large.');
-  return html;
+  const setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [res.headers.get('set-cookie')].filter(Boolean);
+  const cookies = setCookies.map((c) => c.split(';')[0]).filter((c) => /^[A-Za-z0-9_.-]+=/.test(c)).join('; ');
+  return { html, cookies };
 }
 
 const withId = (id, siblings = []) => siblings.map((x) => (x.current ? { ...x, id } : x));
-// Each route: which query parameter it takes, how it is validated, the upstream URL (host is a constant) and the parser.
+
+/** Turn a thrown error into a cacheable response record. */
+function failure(e, id) {
+  if (!(e instanceof PairingsError)) {
+    return { status: 502, ttl: 0, body: errBody('upstream_error', 'Unexpected problem reading Chess-Results.') };
+  }
+  const extra = e.tournament ? { tournament: { id, ...e.tournament }, rounds: e.rounds, siblings: withId(id, e.siblings) } : {};
+  const transient = e.code === 'upstream_error' || e.code === 'upstream_timeout';
+  return { status: STATUS[e.code] ?? 502, ttl: transient ? 0 : ERR_TTL_MS, body: errBody(e.code, e.message, extra) };
+}
+
+/** Bounded per-isolate cache around a compute function that returns { status, ttl, body }. */
+async function cached(key, compute) {
+  const now = Date.now();
+  const hit = cache.get(key);
+  if (hit && hit.exp > now) return hit;
+  cache.delete(key);
+  const r = await compute();
+  const entry = { ...r, exp: now + r.ttl };
+  if (r.ttl > 0) {
+    if (cache.size >= CACHE_MAX_ENTRIES) cache.delete(cache.keys().next().value);
+    cache.set(key, entry);
+  }
+  return entry;
+}
+
+/** Fetch + parse one Chess-Results page (pairings, ranking or player info). */
+function pageRoute(url, parse) {
+  return (id, n) => cached(`page:${url(id, n)}`, async () => {
+    try {
+      const { html } = await fetchUpstream(url(id, n));
+      const data = parse(html, n);
+      return { status: 200, ttl: OK_TTL_MS, body: { ...data, tournament: { id, ...data.tournament }, siblings: withId(id, data.siblings), retrievedAt: new Date().toISOString() } };
+    } catch (e) {
+      return failure(e, id);
+    }
+  });
+}
+
+const playerPage = pageRoute(buildPlayerUrl, parsePlayerPage);
+
+const SEARCH_TEXT_FIELDS = ['txt_nachname', 'txt_vorname', 'txt_verein', 'txt_ident', 'txt_fideID', 'txt_von_tag', 'txt_bis_tag', 'txt_GJahr', 'txt_min_elo', 'txt_FED', 'txt_Fed_tur'];
+
+/**
+ * The player's tournaments from the Chess-Results player database. The search terms come from the
+ * player page (FIDE ID when there is one, otherwise the exact recorded name + federation), never from the client.
+ */
+async function playerTournaments(id, n) {
+  const p = await playerPage(id, n);
+  if (p.status !== 200) return { ...p, ttl: Math.min(p.ttl, ERR_TTL_MS) };
+  const player = p.body.player;
+  // Cache by search terms, so the same player opened from different tournaments costs one search.
+  const terms = player.fideId ? `fide:${player.fideId}` : `name:${normalizePlayerName(player.name)}|${player.federation ?? ''}`;
+  const r = await cached(`search:${terms}`, async () => {
+    try {
+      const fields = Object.fromEntries(SEARCH_TEXT_FIELDS.map((k) => [k, '']));
+      if (player.fideId) {
+        fields.txt_fideID = player.fideId;
+      } else {
+        const { last, first } = nameSearchFields(player.name);
+        if (!last) throw new PairingsError('player_not_found', 'This player has no name to search for.');
+        fields.txt_nachname = last;
+        fields.txt_vorname = first;
+        if (/^[A-Z]{3}$/.test(player.federation ?? '')) fields.txt_FED = player.federation;
+      }
+      const form = await fetchUpstream(PLAYER_SEARCH_URL);
+      const body = new URLSearchParams(parseSearchForm(form.html));
+      for (const [k, v] of Object.entries(fields)) body.set(`ctl00$P1$${k}`, v);
+      body.set('ctl00$P1$combo_Sort', player.fideId ? '2' : '0');
+      body.set('ctl00$P1$combo_anzahl_zeilen', SEARCH_MAX_ROWS);
+      body.set('ctl00$P1$cb_suchen', 'Search');
+      const result = await fetchUpstream(PLAYER_SEARCH_URL, {
+        method: 'POST',
+        body: body.toString(),
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: PLAYER_SEARCH_URL, ...(form.cookies ? { Cookie: form.cookies } : {}) },
+      });
+      const { found, rows } = parsePlayerSearch(result.html);
+      const { matchedBy, tournaments } = selectPlayerTournaments(rows, player);
+      return {
+        status: 200,
+        ttl: SEARCH_TTL_MS,
+        body: {
+          player: { name: player.name, fideId: player.fideId, federation: player.federation },
+          matchedBy,
+          truncated: rows.length >= SEARCH_ROW_CAP || (found ?? 0) > rows.length,
+          tournaments,
+          retrievedAt: new Date().toISOString(),
+        },
+      };
+    } catch (e) {
+      return failure(e, id);
+    }
+  });
+  if (r.status !== 200) return r;
+  return { ...r, body: { ...r.body, tournament: p.body.tournament, player: { snr: n, name: player.name, fideId: player.fideId, federation: player.federation } } };
+}
+
+// Each route: which query parameter it takes, how it is validated, and how it is answered.
 const ROUTES = {
-  '/api/pairings': { param: 'round', fallback: '1', check: parseRound, url: (id, n) => buildSourceUrl(id, n, 'pairings'), parse: parsePairingsPage,
+  '/api/pairings': { param: 'round', fallback: '1', check: parseRound, run: pageRoute((id, n) => buildSourceUrl(id, n, 'pairings'), parsePairingsPage),
     invalid: 'Round must be a positive whole number.' },
-  '/api/ranking': { param: 'round', fallback: '1', check: parseRound, url: (id, n) => buildSourceUrl(id, n, 'ranking'), parse: parseRankingPage,
+  '/api/ranking': { param: 'round', fallback: '1', check: parseRound, run: pageRoute((id, n) => buildSourceUrl(id, n, 'ranking'), parseRankingPage),
     invalid: 'Round must be a positive whole number.' },
-  '/api/player': { param: 'player', fallback: null, check: parsePlayerNo, url: buildPlayerUrl, parse: parsePlayerPage,
+  '/api/player': { param: 'player', fallback: null, check: parsePlayerNo, run: playerPage,
+    invalid: 'Player must be a positive whole number (the starting number).' },
+  '/api/player-tournaments': { param: 'player', fallback: null, check: parsePlayerNo, run: playerTournaments,
     invalid: 'Player must be a positive whole number (the starting number).' },
 };
-
-async function compute(id, n, route) {
-  try {
-    const html = await fetchUpstream(route.url(id, n));
-    const data = route.parse(html, n);
-    return { status: 200, ttl: OK_TTL_MS, body: { ...data, tournament: { id, ...data.tournament }, siblings: withId(id, data.siblings), retrievedAt: new Date().toISOString() } };
-  } catch (e) {
-    if (!(e instanceof PairingsError)) {
-      return { status: 502, ttl: 0, body: errBody('upstream_error', 'Unexpected problem reading Chess-Results.') };
-    }
-    const extra = e.tournament ? { tournament: { id, ...e.tournament }, rounds: e.rounds, siblings: withId(id, e.siblings) } : {};
-    const transient = e.code === 'upstream_error' || e.code === 'upstream_timeout';
-    return { status: STATUS[e.code] ?? 502, ttl: transient ? 0 : ERR_TTL_MS, body: errBody(e.code, e.message, extra) };
-  }
-}
 
 export async function handle(request, env = {}) {
   const url = new URL(request.url);
@@ -118,19 +213,9 @@ export async function handle(request, env = {}) {
   if (!id) return json(request, env, 400, errBody('invalid_input', 'Tournament must look like tnr1550738.'));
   if (!n) return json(request, env, 400, errBody('invalid_input', route.invalid));
 
-  const key = `${url.pathname}:${id}:${n}`;
-  const now = Date.now();
-  let hit = cache.get(key);
-  if (!hit || hit.exp <= now) {
-    cache.delete(key);
-    const r = await compute(id, n, route);
-    hit = { ...r, exp: now + r.ttl };
-    if (r.ttl > 0) {
-      if (cache.size >= CACHE_MAX_ENTRIES) cache.delete(cache.keys().next().value);
-      cache.set(key, hit);
-    }
-  }
-  return json(request, env, hit.status, hit.body, hit.ttl ? Math.floor(Math.min(hit.ttl, hit.exp - now) / 1000) : 0);
+  const r = await route.run(id, n);
+  const left = r.ttl ? Math.floor(Math.max(0, r.exp - Date.now()) / 1000) : 0;
+  return json(request, env, r.status, r.body, Math.min(left, 60));
 }
 
 export default { fetch: (request, env) => handle(request, env) };

@@ -364,3 +364,105 @@ export function parsePlayerPage(html, snr) {
   const upd = html.match(/Last update\s+([^<,]+?)(?:,|<)/i);
   return { tournament, player, info, games, sourceNote: upd ? `Chess-Results page reports: last update ${upd[1].trim()}` : null };
 }
+
+// ---------- Chess-Results player database search (SpielerSuche.aspx) ----------
+
+/** Hidden ASP.NET form state (__VIEWSTATE, __EVENTVALIDATION, …) needed to submit the search form. */
+export function parseSearchForm(html) {
+  const hidden = {};
+  for (const m of String(html).matchAll(/<input\b[^>]*\btype="hidden"[^>]*>/gi)) {
+    const name = m[0].match(/\bname="([^"]+)"/i)?.[1];
+    const value = m[0].match(/\bvalue="([^"]*)"/i)?.[1] ?? '';
+    if (name) hidden[name] = decodeEntities(value);
+  }
+  if (!hidden.__VIEWSTATE || !hidden.__EVENTVALIDATION) {
+    throw new PairingsError('unsupported_format', 'The Chess-Results player search form was not recognised.');
+  }
+  return hidden;
+}
+
+const tnrOf = (cellHtml) => String(cellHtml ?? '').match(/href="[^"]*?(tnr[0-9]+)\.aspx/i)?.[1]?.toLowerCase() ?? null;
+
+/**
+ * Result table of a player search: one row per (player entry, tournament).
+ * Tournament names are shortened by the source (about 30 characters) and kept as reported.
+ */
+export function parsePlayerSearch(html) {
+  const s = String(html);
+  const tm = s.match(/<table\b[^>]*class="[^"]*\bCRs2\b[^"]*"[^>]*>([\s\S]*?)<\/table>/i);
+  const foundM = s.match(/With this selection\s+([0-9]+)\s+players? (?:were|was) found/i);
+  const found = foundM ? Number(foundM[1]) : null;
+  if (!tm) {
+    if (found === 0 || /With this selection\s+0\b/i.test(s) || /no players? (?:were|was) found/i.test(s)) return { found: 0, rows: [] };
+    if (/Player-Database/i.test(s)) return { found: found ?? 0, rows: [] };
+    throw new PairingsError('unsupported_format', 'The Chess-Results player search result was not recognised.');
+  }
+  const trs = [...tm[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) => m[1]);
+  const headers = trs.length ? cellsOf(trs[0]).map((h) => h.toLowerCase()) : [];
+  const ix = (re) => headers.findIndex((h) => re.test(h));
+  const I = {
+    name: ix(/^name$/), fide: ix(/^fide-?id$/), club: ix(/^club/), fed: ix(/^fed$/), tour: ix(/^tournament$/),
+    end: ix(/^end-?date$/), rk: ix(/^rk\.?$/), rd: ix(/^rd\.?$/), n: ix(/^n$/),
+  };
+  if (I.name < 0 || I.tour < 0) {
+    throw new PairingsError('unsupported_format', 'The Chess-Results player search result was not recognised.');
+  }
+  const val = (c, i) => (i >= 0 && c[i] !== '' ? c[i] : null);
+  const rows = [];
+  for (const tr of trs.slice(1)) {
+    const raw = rawCellsOf(tr);
+    const c = raw.map(text);
+    if (c.length <= I.tour) continue;
+    const id = tnrOf(raw[I.tour]) ?? tnrOf(raw[I.name]);
+    if (!id) continue;
+    const end = val(c, I.end);
+    rows.push({
+      name: c[I.name],
+      fideId: /^[1-9][0-9]{3,9}$/.test(val(c, I.fide) ?? '') ? c[I.fide] : null,
+      federation: val(c, I.fed),
+      club: val(c, I.club),
+      tournament: { id, name: c[I.tour] },
+      snr: snrOf(raw[I.name]),
+      endDate: end && /^[0-9]{4}\/[0-9]{2}\/[0-9]{2}$/.test(end) ? end.replaceAll('/', '-') : end,
+      rank: val(c, I.rk),
+      rounds: val(c, I.rd),
+      players: val(c, I.n),
+    });
+  }
+  return { found: found ?? rows.length, rows };
+}
+
+/** Normalise a player name for exact comparison (case, accents, spacing, the source's trailing comma). */
+export function normalizePlayerName(name) {
+  return String(name ?? '')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/\s*,\s*/g, ', ').replace(/[\s,]+$/, '').replace(/\s+/g, ' ').trim();
+}
+
+/** Search form fields for a player: last name before the comma, first name after it (Chess-Results' own format). */
+export function nameSearchFields(name) {
+  const clean = String(name ?? '').replace(/\s+/g, ' ').trim().replace(/,\s*$/, '');
+  const [last, ...rest] = clean.split(',');
+  return { last: last.trim().slice(0, 30), first: rest.join(',').trim().slice(0, 30) };
+}
+
+/**
+ * Keep the rows that belong to this player and turn them into a tournament list, newest first.
+ * FIDE ID: exact. Name only: exact normalised name and (when known) same federation.
+ */
+export function selectPlayerTournaments(rows, player) {
+  const byFide = !!player.fideId;
+  const want = normalizePlayerName(player.name);
+  const keep = rows.filter((r) => (byFide
+    ? r.fideId === player.fideId
+    : normalizePlayerName(r.name) === want && (!player.federation || !r.federation || r.federation === player.federation)));
+  const seen = new Set();
+  const list = [];
+  for (const r of keep) {
+    if (seen.has(r.tournament.id)) continue;
+    seen.add(r.tournament.id);
+    list.push({ id: r.tournament.id, name: r.tournament.name, endDate: r.endDate, rank: r.rank, rounds: r.rounds, players: r.players, snr: r.snr, playedAs: r.name });
+  }
+  list.sort((a, b) => String(b.endDate ?? '').localeCompare(String(a.endDate ?? '')));
+  return { matchedBy: byFide ? 'fide' : 'name', tournaments: list };
+}

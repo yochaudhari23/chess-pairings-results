@@ -21,6 +21,9 @@ let data = null; // last successful payload for the current view
 let rounds = [];
 let seq = 0;
 let controller = null;
+// The player's other tournaments load separately, after the profile itself is shown.
+let pt = null; // { key, status: 'loading' | 'ok' | 'error', data, message, expanded }
+const PT_PREVIEW = 10;
 
 // ---------- URL state ----------
 // ?tournament=tnr1&round=2[&view=ranking][&player=12][&q=player filter]
@@ -216,6 +219,8 @@ function renderPlayer() {
 
   const links = node('section', { class: 'card links', 'aria-labelledby': 'other-t' },
     node('h3', { id: 'other-t' }, 'Other tournaments'),
+    node('div', { id: 'pt-body' }),
+    node('h4', {}, 'More about this player'),
     node('ul', {},
       ...(fide ? [node('li', {}, node('a', { href: fide, target: '_blank', rel: 'noopener noreferrer' }, 'FIDE profile', node('span', { class: 'sr' }, ' (opens in a new tab)')),
         node('span', { class: 'note' }, ` — FIDE ID ${player.fideId}; lists FIDE-rated events`))] : []),
@@ -224,6 +229,77 @@ function renderPlayer() {
     fide ? '' : node('p', { class: 'note' }, 'This player has no FIDE ID on Chess-Results, so there is no FIDE profile to link.'));
 
   el.list.append(profile, node('h3', { class: 'section-title' }, 'Results by round'), cards, table, links);
+  renderPlayerTournaments();
+}
+
+const fmtDate = (d) => {
+  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(d ?? '')) return d ?? '';
+  return new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+};
+const sameName = (a, b) => norm(String(a ?? '')).replace(/[\s,]+$/, '').replace(/\s+/g, ' ') === norm(String(b ?? '')).replace(/[\s,]+$/, '').replace(/\s+/g, ' ');
+
+/** Fill the "Other tournaments" list from the current `pt` state. */
+function renderPlayerTournaments() {
+  const box = document.getElementById('pt-body');
+  if (!box || !data?.player) return;
+  if (!pt || pt.status === 'loading') {
+    box.replaceChildren(node('p', { class: 'note', role: 'status' }, 'Looking up this player’s tournaments in the Chess-Results player database…'));
+    return;
+  }
+  if (pt.status === 'error') {
+    box.replaceChildren(node('p', { class: 'status err', role: 'status' }, `Couldn’t load the tournament list. ${pt.message}`),
+      node('button', { type: 'button', class: 'secondary', id: 'pt-retry' }, 'Try again'));
+    return;
+  }
+  const d = pt.data;
+  const list = d.tournaments;
+  const how = d.matchedBy === 'fide'
+    ? node('p', { class: 'note' }, `${list.length} tournament${list.length === 1 ? '' : 's'} found by FIDE ID ${d.player.fideId} in the Chess-Results player database, newest first. Chess-Results shortens tournament names in this list.`)
+    : node('p', { class: 'note' }, `${list.length} tournament${list.length === 1 ? '' : 's'} found by the exact name “${d.player.name}”${d.player.federation ? ` (${d.player.federation})` : ''}, newest first. This player has no FIDE ID, so the list can include a different player with the same name and misses tournaments where the name was spelled differently. Chess-Results shortens tournament names in this list.`);
+  const kids = [how];
+  if (d.truncated) kids.push(node('p', { class: 'status warn' }, 'Chess-Results returned its maximum number of rows, so older tournaments may be missing. Use the player search below to see more.'));
+  if (!list.length) {
+    kids.push(node('p', {}, 'No tournaments found.'));
+    box.replaceChildren(...kids);
+    return;
+  }
+  const shown = pt.expanded ? list : list.slice(0, PT_PREVIEW);
+  const q = filterValue();
+  kids.push(node('ol', { class: 't-list', 'aria-label': 'Tournaments' }, ...shown.map((t) => {
+    const here = t.id === current.tournament;
+    const meta = [
+      t.endDate ? `Ended ${fmtDate(t.endDate)}` : null,
+      t.rank ? `Rank ${t.rank}${t.players ? ` of ${t.players}` : ''}` : null,
+      t.rounds ? `${t.rounds} rounds` : null,
+    ].filter(Boolean).join(' · ');
+    return node('li', {},
+      node('div', { class: 't-name' },
+        node('a', { href: urlFor(t.id, 1, 'pairings', q, t.snr).href, 'data-internal': '' }, t.name || t.id),
+        here ? node('span', { class: 'chip k-bye' }, 'This tournament') : ''),
+      node('div', { class: 'note' }, meta),
+      sameName(t.playedAs, data.player.name) ? '' : node('div', { class: 'note' }, `Listed as ${String(t.playedAs).replace(/,\s*$/, '')}`));
+  })));
+  if (list.length > PT_PREVIEW) {
+    kids.push(node('button', { type: 'button', class: 'secondary', id: 'pt-more', 'aria-expanded': String(!!pt.expanded) },
+      pt.expanded ? 'Show fewer' : `Show all ${list.length}`));
+  }
+  box.replaceChildren(...kids);
+}
+
+async function loadPlayerTournaments(id, snr) {
+  const key = `${id}:${snr}`;
+  if (pt?.key === key && pt.status === 'ok') { renderPlayerTournaments(); return; }
+  pt = { key, status: 'loading' };
+  renderPlayerTournaments();
+  try {
+    const d = await fetchData('player-tournaments', id, snr);
+    if (pt?.key !== key) return;
+    pt = { key, status: 'ok', data: d, expanded: false };
+  } catch (e) {
+    if (pt?.key !== key) return;
+    pt = { key, status: 'error', message: e?.message || 'Please try again later.' };
+  }
+  if (current.tournament === id && current.player === snr) renderPlayerTournaments();
 }
 
 function renderBoards() {
@@ -301,6 +377,7 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
     if (player) {
       document.title = `${d.player.name} · ${d.tournament.name || id} · Chess Pairings & Results`;
       renderBoards();
+      loadPlayerTournaments(id, player);
       el.retrieved.textContent = `Data retrieved from Chess-Results at ${new Date(d.retrievedAt).toLocaleString()}. This is when this site fetched it, not when results were published.${d.sourceNote ? ` ${d.sourceNote}.` : ''}`;
       return;
     }
@@ -411,6 +488,16 @@ el.back.addEventListener('click', () => {
 });
 // Player links are real links (open in new tab works); a plain click navigates in place.
 el.list.addEventListener('click', (ev) => {
+  if (ev.target.closest('#pt-more')) { pt.expanded = !pt.expanded; renderPlayerTournaments(); return; }
+  if (ev.target.closest('#pt-retry')) { pt = null; loadPlayerTournaments(current.tournament, current.player); return; }
+  const internal = ev.target.closest('a[data-internal]');
+  if (internal && ev.button === 0 && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey) {
+    ev.preventDefault();
+    history.pushState({}, '', internal.href);
+    route('none');
+    window.scrollTo({ top: 0 });
+    return;
+  }
   const a = ev.target.closest('a[data-snr]');
   if (!a || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
   const snr = parsePlayerNo(a.dataset.snr);
