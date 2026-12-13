@@ -350,7 +350,8 @@ export function parsePlayerPage(html, snr) {
         colour,
         opponent: {
           name: opp,
-          snr: snrOf(raw[I.name]),
+          // Some tournaments don't link opponents; their starting number is still in the SNo column.
+          snr: snrOf(raw[I.name]) ?? (I.sno >= 0 && /^[0-9]{1,4}$/.test(c[I.sno]) && Number(c[I.sno]) >= 1 ? Number(c[I.sno]) : null),
           title: titleI >= 0 && c[titleI] ? c[titleI] : null,
           rating: I.rtg >= 0 ? ratingOrNull(c[I.rtg]) : null,
           federation: I.fed >= 0 ? dash(c[I.fed]) : null,

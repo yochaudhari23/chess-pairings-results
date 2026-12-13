@@ -6,7 +6,7 @@ Mobile-first viewer for [Chess-Results](https://chess-results.com) board pairing
 https://<github-user>.github.io/<repo>/?tournament=tnr1550738&round=1
 ```
 
-Pages: **Pairings** (board, White, result) and **Ranking** (the source's "Rank after Round N" list for the selected round). A tournament selector lists the sibling tournaments of the same event (Chess-Results' "Tournament selection" row). The player filter is kept when you change round, page or tournament until you clear it, and is stored in the link as `&q=` (`&view=ranking` selects the ranking page). Player names link to a **player profile** (`&player=<starting number>`). The profile shows the player's Chess-Results "Player info" details (title, rating, performance, points, rank, federation, FIDE ID…), their round-by-round results in this tournament (colour, opponent, opponent points, result as reported), and **other tournaments** the player appears in on Chess-Results (newest first, with end date, final rank and rounds; each links to their profile in that tournament), plus their FIDE profile (only when they have a FIDE ID) and Chess-Results' player search page. Titles and ratings appear next to names in pairings and ranking when the source has them (Chess-Results' 0 means unrated, so it is not shown). No logins, ratings dashboards or analysis.
+Pages: **Pairings** (board, White, result) and **Ranking** (the source's "Rank after Round N" list for the selected round). A tournament selector lists the sibling tournaments of the same event (Chess-Results' "Tournament selection" row). The player filter is kept when you change round, page or tournament until you clear it, and is stored in the link as `&q=` (`&view=ranking` selects the ranking page). Player names link to a **player profile** (`&player=<starting number>`). The profile shows the player's Chess-Results "Player info" details (title, rating, performance, points, rank, federation, FIDE ID…), their round-by-round results in this tournament (colour, opponent, opponent points, result as reported), and **other tournaments** the player appears in on Chess-Results (newest first, with end date, final rank and rounds; each links to their profile in that tournament), plus their FIDE profile (only when they have a FIDE ID) and Chess-Results' player search page. Titles and ratings appear next to names in pairings and ranking when the source has them (Chess-Results' 0 means unrated, so it is not shown). No logins, ratings dashboards or game analysis.
 
 How "other tournaments" works: the player page has no such list, so the Worker submits Chess-Results' player-database search form (`SpielerSuche.aspx`: one GET for the form state, one POST). The search terms come from the player page, never from the browser:
 
@@ -14,6 +14,15 @@ How "other tournaments" works: the player page has no such list, so the Worker s
 - Otherwise the **exact recorded name** (last name before the comma, first name after it) and federation, and only exact name matches are kept. The source matches surname prefixes, so this filter matters. The list is labelled as name-matched: it can include a namesake and misses other spellings.
 
 Results are capped at 500 rows (flagged when reached) and cached for an hour per search, so opening the same player from several tournaments costs one search. Chess-Results shortens tournament names in this list, and they are shown as reported.
+
+**Head-to-head** (`&compare=<White's number>-<Black's number>`): every pairing whose two sides are players (not byes) has a Compare button. The comparison page shows, side by side:
+
+- Title, rating, performance rating, federation, points and rank in this tournament, as the source lists them.
+- Wins, draws and losses in this tournament, with forfeits counted apart from games played. Byes and unplayed rounds are listed separately.
+- The rating difference and the expected score from the Elo formula (only when both players are rated).
+- Every game between the two in this tournament, then games in **other tournaments** they both played.
+
+The page finds earlier games without any new Worker endpoint. It loads both players' tournament lists (as above) and keeps the tournaments that appear in both. It then reads player A's page in each shared tournament, newest first, 10 at a time with at most 3 requests in parallel ("Check 10 more" continues). A game counts when the opponent's starting number there equals B's. Older tournaments that don't link opponents still list that number in their `SNo` column. The head-to-head score counts completed games only; forfeits and unplayed games are listed but not scored. When either player has no FIDE ID, the page says the matching is by exact name.
 
 **Terms of use:** Chess-Results' terms (Impressum §3) do not allow copying tournament data and publishing it on other sites without the owner's consent. The operator of this deployment has confirmed they have that consent. Anyone else deploying this project needs their own.
 
@@ -57,7 +66,7 @@ cp .env.example .env.local   # VITE_API_BASE=http://localhost:8787
 npm test
 ```
 
-Fixtures in `test/fixtures/` are real pages with player names replaced: completed games, forfeits, double forfeit, bye (round 1), pending (round 2), unpublished round, round past total, unknown tournament; plus inline tests for unsupported layouts and header-based column lookup.
+Fixtures in `test/fixtures/` are real pages with player names (and IDs) replaced: completed games, forfeits, double forfeit, bye (round 1), pending (round 2), unpublished round, round past total, unknown tournament, rankings, player pages (titled, unrated, bye, unlinked opponents, unknown player) and player-database searches; plus inline tests for unsupported layouts and header-based column lookup. `test/compare.test.js` covers the head-to-head counting and shared-tournament matching.
 
 ## Deploy the Worker (Cloudflare, free plan is enough)
 

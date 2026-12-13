@@ -47,3 +47,12 @@ export function parsePlayerNo(value) {
   const n = Number(s);
   return n >= 1 ? n : null;
 }
+
+/** "24-1": the starting numbers of two different players to compare. Returns { a, b } or null. */
+export function parseComparePair(value) {
+  const m = String(value ?? '').trim().match(/^([0-9]{1,4})-([0-9]{1,4})$/);
+  if (!m) return null;
+  const a = parsePlayerNo(m[1]);
+  const b = parsePlayerNo(m[2]);
+  return a && b && a !== b ? { a, b } : null;
+}

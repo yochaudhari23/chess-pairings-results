@@ -1,6 +1,7 @@
 import './style.css';
-import { normalizeTournamentId, parseRound, parseTournamentInput, parsePlayerNo } from '../shared/ids.js';
+import { normalizeTournamentId, parseRound, parseTournamentInput, parsePlayerNo, parseComparePair } from '../shared/ids.js';
 import { buildSourceUrl, buildPlayerUrl, fideProfileUrl, PLAYER_SEARCH_URL } from '../shared/source.js';
+import { recordFromGames, meetingsIn, headToHead, formatScore, eloExpected, sharedTournaments, sourceNumber, ratingNumber } from '../shared/compare.js';
 import { fetchData, ApiError } from './api.js';
 
 const $ = (id) => document.getElementById(id);
@@ -16,7 +17,7 @@ const el = {
 
 const EXAMPLE_ID = 'tnr1550738';
 const VIEWS = ['pairings', 'ranking'];
-let current = { tournament: null, round: 1, view: 'pairings', player: null };
+let current = { tournament: null, round: 1, view: 'pairings', player: null, compare: null };
 let data = null; // last successful payload for the current view
 let rounds = [];
 let seq = 0;
@@ -24,32 +25,39 @@ let controller = null;
 // The player's other tournaments load separately, after the profile itself is shown.
 let pt = null; // { key, status: 'loading' | 'ok' | 'error', data, message, expanded }
 const PT_PREVIEW = 10;
+// Head-to-head: earlier games are looked for in shared tournaments, a few at a time.
+let ch = null; // { key, status: 'loading' | 'ok' | 'error', ctrl, la, lb, shared, results: Map, running, message }
+const CH_BATCH = 10;
+const CH_PARALLEL = 3;
 
 // ---------- URL state ----------
-// ?tournament=tnr1&round=2[&view=ranking][&player=12][&q=player filter]
-// `player` opens that player's profile; round/view are kept so "Back" and the tabs return to the list.
+// ?tournament=tnr1&round=2[&view=ranking][&player=12 | &compare=24-1][&q=player filter]
+// `player` opens that player's profile and `compare` two players side by side;
+// round/view are kept so "Back" and the tabs return to the list.
 function readUrl() {
   const p = new URLSearchParams(location.search);
   const view = p.get('view');
   return {
-    rawTournament: p.get('tournament'), rawRound: p.get('round'), rawPlayer: p.get('player'),
+    rawTournament: p.get('tournament'), rawRound: p.get('round'), rawPlayer: p.get('player'), rawCompare: p.get('compare'),
     view: VIEWS.includes(view) ? view : 'pairings', q: (p.get('q') ?? '').slice(0, 100),
   };
 }
-function urlFor(id, round, view, q, player = null) {
+function urlFor(id, round, view, q, { player = null, compare = null } = {}) {
   const u = new URL(location.href);
   u.search = '';
   u.hash = '';
   u.searchParams.set('tournament', id);
   u.searchParams.set('round', String(round));
   if (view === 'ranking') u.searchParams.set('view', 'ranking');
-  if (player) u.searchParams.set('player', String(player));
+  if (compare) u.searchParams.set('compare', `${compare.a}-${compare.b}`);
+  else if (player) u.searchParams.set('player', String(player));
   if (q) u.searchParams.set('q', q);
   return u;
 }
 const filterValue = () => el.filter.value.trim();
-function setUrl(id, round, view, mode, player = current.player) {
-  const u = urlFor(id, round, view, filterValue(), player);
+const compareKey = (id, c) => (id && c ? `${id}:${c.a}-${c.b}` : null);
+function setUrl(id, round, view, mode, extra = { player: current.player, compare: current.compare }) {
+  const u = urlFor(id, round, view, filterValue(), extra);
   if (u.href === location.href || mode === 'none') return;
   history[mode === 'push' ? 'pushState' : 'replaceState']({}, '', u);
 }
@@ -84,7 +92,7 @@ function playerName(name, info, { rating = true } = {}) {
   const kids = [];
   if (info?.title) kids.push(node('abbr', { class: 'title', title: 'Title' }, info.title), ' ');
   if (info?.snr && current.tournament) {
-    kids.push(node('a', { class: 'player-link', href: urlFor(current.tournament, current.round, current.view, filterValue(), info.snr).href, 'data-snr': info.snr }, label));
+    kids.push(node('a', { class: 'player-link', href: urlFor(current.tournament, current.round, current.view, filterValue(), { player: info.snr }).href, 'data-snr': info.snr }, label));
   } else {
     kids.push(label);
   }
@@ -95,6 +103,26 @@ function playerName(name, info, { rating = true } = {}) {
 function resultBlock(b) {
   const note = b.note && b.kind !== 'pending' ? [node('span', { class: 'note' }, b.note)] : b.kind === 'pending' ? [node('span', { class: 'note' }, b.note)] : [];
   return [node('span', { class: 'score' }, resultText(b)), node('span', { class: `chip k-${b.kind}` }, KIND_LABEL[b.kind] ?? 'Result'), ...note];
+}
+
+// Small outline icon built with DOM APIs (the CSP allows no inline HTML injection).
+function icon(...paths) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  for (const [k, v] of Object.entries({ class: 'ic', viewBox: '0 0 24 24', width: '16', height: '16', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.75', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(k, v);
+  for (const d of paths) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); svg.append(p); }
+  return svg;
+}
+
+/** "Compare" link for a board where both sides are players with a profile (not byes). */
+function compareLink(b) {
+  const a = b.whiteInfo?.snr;
+  const c = b.blackInfo?.snr;
+  if (!a || !c || a === c) return '';
+  const pair = { a, b: c };
+  return node('a', { class: 'secondary cmp-link', href: urlFor(current.tournament, current.round, current.view, filterValue(), { compare: pair }).href, 'data-compare': `${a}-${c}` },
+    icon('M8 3 4 7l4 4', 'M4 7h16', 'm16 21 4-4-4-4', 'M20 17H4'),
+    'Compare', node('span', { class: 'sr' }, ` ${displayName(b.white).replace(/,\s*$/, '')} and ${displayName(b.black).replace(/,\s*$/, '')}`));
 }
 
 function renderPairings(q) {
@@ -113,16 +141,18 @@ function renderPairings(q) {
       node('dl', {},
         node('dt', {}, 'White'), node('dd', {}, playerName(b.white, b.whiteInfo)),
         node('dt', {}, 'Black'), node('dd', {}, playerName(b.black, b.blackInfo))),
-      node('div', { class: 'res' }, ...resultBlock(b))));
+      node('div', { class: 'res' }, ...resultBlock(b), compareLink(b))));
   }
   const table = node('table', { class: 'data-table pair-table' },
     node('caption', { class: 'sr' }, `Round ${data.round} pairings and results`),
-    node('thead', {}, node('tr', {}, ...['Board', 'White', 'Result', 'Black'].map((h) => node('th', { scope: 'col' }, h)))),
+    node('thead', {}, node('tr', {}, ...['Board', 'White', 'Result', 'Black'].map((h) => node('th', { scope: 'col' }, h)),
+      node('th', { scope: 'col', class: 'c' }, node('span', { class: 'sr' }, 'Head-to-head')))),
     node('tbody', {}, ...boards.map((b) => node('tr', {},
       node('th', { scope: 'row' }, b.board),
       node('td', {}, playerName(b.white, b.whiteInfo)),
       node('td', { class: 'r' }, ...resultBlock(b)),
-      node('td', {}, playerName(b.black, b.blackInfo))))));
+      node('td', {}, playerName(b.black, b.blackInfo)),
+      node('td', { class: 'c' }, compareLink(b))))));
   el.list.append(cards, table);
 }
 
@@ -274,7 +304,7 @@ function renderPlayerTournaments() {
     ].filter(Boolean).join(' · ');
     return node('li', {},
       node('div', { class: 't-name' },
-        node('a', { href: urlFor(t.id, 1, 'pairings', q, t.snr).href, 'data-internal': '' }, t.name || t.id),
+        node('a', { href: urlFor(t.id, 1, 'pairings', q, { player: t.snr }).href, 'data-internal': '' }, t.name || t.id),
         here ? node('span', { class: 'chip k-bye' }, 'This tournament') : ''),
       node('div', { class: 'note' }, meta),
       sameName(t.playedAs, data.player.name) ? '' : node('div', { class: 'note' }, `Listed as ${String(t.playedAs).replace(/,\s*$/, '')}`));
@@ -302,10 +332,268 @@ async function loadPlayerTournaments(id, snr) {
   if (current.tournament === id && current.player === snr) renderPlayerTournaments();
 }
 
+// ---------- head-to-head ----------
+// A is the first player of the pairing (White), B the opponent; everything is shown from the source.
+const infoValue = (P, re) => P.info.find((x) => re.test(x.label))?.value ?? '';
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** One matrix cell; `lead` marks the better value in bold with a text equivalent. */
+function cmpCell(value, lead, why) {
+  if (!lead) return node('td', {}, value);
+  return node('td', { class: 'lead' }, value, node('span', { class: 'sr' }, ` (${why})`));
+}
+function better(x, y, higher = true) {
+  if (x === null || y === null || x === y) return [false, false];
+  return higher ? [x > y, y > x] : [x < y, y < x];
+}
+
+function meetingSentence(g, aName, bName) {
+  if (g.kind === 'pending') return 'Not played yet.';
+  if (g.kind === 'played') return g.outcome === 'draw' ? 'Drawn.' : `${g.outcome === 'win' ? aName : bName} won.`;
+  if (g.kind === 'forfeit' && g.outcome) return `${g.outcome === 'win' ? aName : bName} won by forfeit.`;
+  return 'Special result, shown as reported.';
+}
+function meetingItem(g, A, B, head, meta) {
+  const aName = A.player.name;
+  const bName = B.player.name;
+  const sides = g.colour === 'white' ? [aName, bName] : g.colour === 'black' ? [bName, aName] : null;
+  return node('li', {},
+    node('div', { class: 't-name' }, head),
+    meta ? node('div', { class: 'note' }, meta) : '',
+    sides ? node('div', { class: 'meet sides' }, ...['white', 'black'].map((c, i) => node('span', { class: `colour ${c}` },
+      node('span', { class: 'swatch', 'aria-hidden': 'true' }), `${COLOUR[c]}: ${sides[i]}`))) : '',
+    node('div', { class: 'meet' }, node('strong', {}, meetingSentence(g, aName, bName)),
+      g.kind === 'pending' ? '' : node('span', { class: 'note' }, ` Result for ${aName} as reported: ${g.result || '—'}`)));
+}
+
+async function fetchPair(id, { a, b }, signal) {
+  const [A, B] = await Promise.all([fetchData('player', id, a, signal), fetchData('player', id, b, signal)]);
+  return { a: A, b: B, tournament: A.tournament, retrievedAt: [A.retrievedAt, B.retrievedAt].sort()[0], sourceNote: A.sourceNote };
+}
+
+function renderCompare() {
+  const { a: A, b: B } = data;
+  const { b: snrB } = current.compare;
+  const pairing = A.games.find((g) => g.round === current.round && g.opponent.snr === snrB) ?? null;
+  const ra = recordFromGames(A.games);
+  const rb = recordFromGames(B.games);
+  setStatus(`Comparing ${A.player.name} and ${B.player.name} in this tournament.`);
+
+  const rows = [];
+  const add = (label, va, vb, [la, lb] = [false, false], why = 'higher') => rows.push(node('tr', {},
+    node('th', { scope: 'row' }, label), cmpCell(va, la, why), cmpCell(vb, lb, why)));
+  add('Title', A.player.title || '—', B.player.title || '—');
+  add('Rating', A.player.rating || 'Unrated', B.player.rating || 'Unrated', better(ratingNumber(A.player.rating), ratingNumber(B.player.rating)));
+  const pa = infoValue(A, /^performance/i);
+  const pb = infoValue(B, /^performance/i);
+  if (ratingNumber(pa) || ratingNumber(pb)) {
+    add('Performance rating', ratingNumber(pa) ? pa : '—', ratingNumber(pb) ? pb : '—', better(ratingNumber(pa), ratingNumber(pb)));
+  }
+  add('Federation', A.player.federation || '—', B.player.federation || '—');
+  add('Points', A.player.points || '—', B.player.points || '—', better(sourceNumber(A.player.points), sourceNumber(B.player.points)));
+  add('Rank', A.player.rank || '—', B.player.rank || '—', better(sourceNumber(A.player.rank), sourceNumber(B.player.rank), false), 'better');
+  const withForfeits = (n, f) => (f ? `${n + f} (${f} by forfeit)` : String(n));
+  add('Wins', withForfeits(ra.win, ra.forfeitWin), withForfeits(rb.win, rb.forfeitWin), better(ra.win + ra.forfeitWin, rb.win + rb.forfeitWin));
+  add('Draws', String(ra.draw), String(rb.draw));
+  add('Losses', withForfeits(ra.loss, ra.forfeitLoss), withForfeits(rb.loss, rb.forfeitLoss), better(ra.loss + ra.forfeitLoss, rb.loss + rb.forfeitLoss, false), 'fewer');
+  const otherRounds = (r) => [r.bye && plural(r.bye, 'bye'), r.pending && `${r.pending} not played yet`, r.other && plural(r.other, 'special result')].filter(Boolean).join(', ') || '—';
+  if (ra.bye + ra.pending + ra.other + rb.bye + rb.pending + rb.other) add('Other rounds', otherRounds(ra), otherRounds(rb));
+  rows.push(node('tr', {}, node('th', { scope: 'row' }, 'Head-to-head score'), node('td', { id: 'h2h-a' }, '—'), node('td', { id: 'h2h-b' }, '—')));
+  rows.push(node('tr', {}, node('th', { scope: 'row' }, 'Tournaments on Chess-Results'), node('td', { id: 'cnt-a' }, '…'), node('td', { id: 'cnt-b' }, '…')));
+
+  const head = (P, snr, colour) => node('th', { scope: 'col' },
+    colour ? node('div', { class: 'note' }, colourMark(colour)) : '',
+    playerName(P.player.name, { snr, title: P.player.title }, { rating: false }));
+  const colourA = pairing?.colour ?? null;
+  const colourB = colourA === 'white' ? 'black' : colourA === 'black' ? 'white' : null;
+
+  const ea = eloExpected(A.player.rating, B.player.rating);
+  const na = ratingNumber(A.player.rating);
+  const nb = ratingNumber(B.player.rating);
+  let ratingNote;
+  if (na === null && nb === null) ratingNote = 'Neither player has a rating in this tournament, so there is no rating comparison.';
+  else if (na === null || nb === null) ratingNote = `${(na === null ? A : B).player.name} is unrated in this tournament, so there is no rating comparison.`;
+  else if (na === nb) ratingNote = 'Both players have the same rating in this tournament. By the Elo formula each is expected to score 0.50 per game.';
+  else ratingNote = `${(na > nb ? A : B).player.name} is rated ${Math.abs(na - nb)} points higher. Expected score per game by the Elo formula: ${A.player.name} ${ea.toFixed(2)}, ${B.player.name} ${(1 - ea).toFixed(2)}.`;
+
+  const matrix = node('section', { class: 'card cmp', 'aria-labelledby': 'cmp-title' },
+    node('h3', { id: 'cmp-title' }, 'Head-to-head'),
+    node('p', { class: 'note' }, pairing ? `Round ${pairing.round}${pairing.board ? `, board ${pairing.board}` : ''}. ` : '',
+      'Ratings, points and records are for this tournament, as Chess-Results lists them. Bold marks the better figure.'),
+    node('table', { class: 'cmp-table' },
+      node('caption', { class: 'sr' }, `${A.player.name} compared with ${B.player.name}`),
+      node('colgroup', {}, node('col', { class: 'lbl' }), node('col', {}), node('col', {})),
+      node('thead', {}, node('tr', {}, node('td', {}), head(A, current.compare.a, colourA), head(B, snrB, colourB))),
+      node('tbody', {}, ...rows)),
+    node('p', { class: 'note' }, ratingNote));
+
+  const here = meetingsIn(A.games, snrB);
+  const games = node('section', { class: 'card links cmp-games', 'aria-labelledby': 'cmp-games-t' },
+    node('h3', { id: 'cmp-games-t' }, 'Games between them'),
+    node('p', { id: 'h2h-sum', role: 'status' }),
+    node('h4', {}, 'In this tournament'),
+    here.length
+      ? node('ul', { class: 't-list', 'aria-label': 'Games in this tournament' }, ...here.map((g) => meetingItem(g, A, B, `Round ${g.round}`, g.board ? `Board ${g.board}` : '')))
+      : node('p', { class: 'note' }, 'They have not been paired with each other in this tournament.'),
+    node('h4', {}, 'In other tournaments on Chess-Results'),
+    node('div', { id: 'ch-body' }));
+
+  el.list.append(matrix, games);
+  renderCompareHistory();
+}
+
+/** All games found between the two players so far: this tournament plus the shared ones checked. */
+function updateHeadToHead() {
+  const { a: A, b: B } = data;
+  const all = meetingsIn(A.games, current.compare.b);
+  const live = ch?.key === compareKey(current.tournament, current.compare) && ch.status === 'ok';
+  let checked = 0;
+  if (live) for (const r of ch.results.values()) if (r.status === 'ok') { checked++; all.push(...r.meetings); }
+  const s = headToHead(all);
+  const [la, lb] = better(s.aScore, s.bScore);
+  const setCell = (id, text, lead) => {
+    const c = document.getElementById(id);
+    if (!c) return;
+    c.className = lead ? 'lead' : '';
+    c.replaceChildren(text, lead ? node('span', { class: 'sr' }, ' (higher)') : '');
+  };
+  setCell('h2h-a', s.played ? formatScore(s.aScore) : '—', la);
+  setCell('h2h-b', s.played ? formatScore(s.bScore) : '—', lb);
+  if (live) {
+    document.getElementById('cnt-a')?.replaceChildren(String(ch.la.tournaments.length));
+    document.getElementById('cnt-b')?.replaceChildren(String(ch.lb.tournaments.length));
+  } else if (ch?.status === 'error') {
+    for (const id of ['cnt-a', 'cnt-b']) document.getElementById(id)?.replaceChildren('—');
+  }
+  const sum = document.getElementById('h2h-sum');
+  if (!sum) return;
+  const scope = live && checked ? `this tournament and ${plural(checked, 'other tournament')} checked` : 'this tournament';
+  const extras = [
+    s.aForfeitWins + s.bForfeitWins && plural(s.aForfeitWins + s.bForfeitWins, 'forfeit'),
+    s.pending && `${s.pending} not played yet`,
+    s.other && plural(s.other, 'special result'),
+  ].filter(Boolean);
+  sum.replaceChildren(s.played
+    ? `${A.player.name} ${formatScore(s.aScore)} – ${formatScore(s.bScore)} ${B.player.name} from ${plural(s.played, 'completed game')} found in ${scope} (wins ${s.aWins} – ${s.bWins}, ${plural(s.draws, 'draw')}).`
+    : `No completed games between them found in ${scope}.`,
+  extras.length ? ` Not scored: ${extras.join(', ')}.` : '');
+}
+
+/** Fill "In other tournaments" from the current `ch` state. */
+function renderCompareHistory() {
+  const box = document.getElementById('ch-body');
+  if (!box || !data?.a || !current.compare) return;
+  updateHeadToHead();
+  if (!ch || ch.key !== compareKey(current.tournament, current.compare) || ch.status === 'loading') {
+    box.replaceChildren(node('p', { class: 'note', role: 'status' }, 'Looking up both players’ tournaments in the Chess-Results player database…'));
+    return;
+  }
+  if (ch.status === 'error') {
+    box.replaceChildren(node('p', { class: 'status err', role: 'status' }, `Couldn’t load the players’ tournament lists. ${ch.message}`),
+      node('button', { type: 'button', class: 'secondary', id: 'ch-retry' }, 'Try again'));
+    return;
+  }
+  const { a: A, b: B } = data;
+  const { la, lb, shared, results } = ch;
+  const kids = [];
+  const fide = la.matchedBy === 'fide' && lb.matchedBy === 'fide';
+  kids.push(node('p', { class: 'note' }, fide
+    ? 'Tournaments are matched by both players’ FIDE IDs in the Chess-Results player database, then each shared tournament’s player page is checked for a game between them.'
+    : 'At least one player has no FIDE ID, so tournaments are matched by exact name and federation. A different player with the same name can be included, and tournaments where a name was spelled differently are missed.'));
+  for (const [P, l] of [[A, la], [B, lb]]) {
+    if (l.truncated) kids.push(node('p', { class: 'status warn' }, `Chess-Results returned its maximum number of rows for ${P.player.name}, so older tournaments may be missing.`));
+  }
+  if (!shared.length) {
+    kids.push(node('p', {}, 'No other tournaments with both players were found.'));
+    box.replaceChildren(...kids);
+    return;
+  }
+  const done = shared.filter((t) => ['ok', 'error'].includes(results.get(t.id)?.status)).length;
+  const remaining = shared.filter((t) => !results.has(t.id) || results.get(t.id).status === 'error').length;
+  kids.push(node('p', { class: 'note', role: 'status' },
+    `${plural(shared.length, 'other tournament')} with both players. Checked ${done} of ${shared.length}, newest first${ch.running ? '…' : '.'}`));
+
+  const found = [];
+  for (const t of shared) {
+    const r = results.get(t.id);
+    if (r?.status !== 'ok') continue;
+    for (const g of r.meetings) {
+      // The tournament page gives the full name; the player-database list shortens it.
+      const link = node('a', { href: urlFor(t.id, g.round, 'pairings', filterValue()).href, 'data-internal': '' }, r.name || t.name || t.id);
+      const meta = [t.endDate ? `Ended ${fmtDate(t.endDate)}` : null, `Round ${g.round}`, g.board ? `Board ${g.board}` : null].filter(Boolean).join(' · ');
+      found.push(meetingItem(g, A, B, link, meta));
+    }
+  }
+  if (found.length) kids.push(node('ul', { class: 't-list', 'aria-label': 'Games in other tournaments' }, ...found));
+  else if (!ch.running) kids.push(node('p', {}, `No games between them in the ${plural(done, 'tournament')} checked.`));
+
+  const failed = shared.filter((t) => results.get(t.id)?.status === 'error');
+  if (failed.length && !ch.running) {
+    kids.push(node('p', { class: 'status warn' }, `Couldn’t check ${plural(failed.length, 'tournament')}: ${failed.map((t) => t.name || t.id).join('; ')}.`));
+  }
+  if (remaining && !ch.running) {
+    kids.push(node('button', { type: 'button', class: 'secondary', id: 'ch-more' }, failed.length && remaining === failed.length
+      ? 'Try those again'
+      : `Check ${Math.min(CH_BATCH, remaining)} more`));
+  }
+  box.replaceChildren(...kids);
+}
+
+async function loadCompareHistory(id, pair) {
+  const key = compareKey(id, pair);
+  if (ch?.key === key && ch.status !== 'error') { renderCompareHistory(); return; }
+  ch?.ctrl?.abort();
+  const ctrl = new AbortController();
+  ch = { key, status: 'loading', ctrl };
+  renderCompareHistory();
+  try {
+    const [la, lb] = await Promise.all([fetchData('player-tournaments', id, pair.a, ctrl.signal), fetchData('player-tournaments', id, pair.b, ctrl.signal)]);
+    if (ch?.key !== key) return;
+    ch = { key, status: 'ok', ctrl, la, lb, shared: sharedTournaments(la.tournaments, lb.tournaments, id), results: new Map(), running: 0 };
+  } catch (e) {
+    if (ch?.key !== key) return;
+    ch = { key, status: 'error', message: e?.name === 'AbortError' ? 'The lookup was interrupted.' : e?.message || 'Please try again later.' };
+  }
+  renderCompareHistory();
+  checkShared(key);
+}
+
+/** Check the next batch of shared tournaments for games between the two players. */
+async function checkShared(key) {
+  const state = ch;
+  if (state?.key !== key || state.status !== 'ok' || state.running) return;
+  const todo = state.shared.filter((t) => !state.results.has(t.id) || state.results.get(t.id).status === 'error').slice(0, CH_BATCH);
+  if (!todo.length) return;
+  if (state.ctrl.signal.aborted) state.ctrl = new AbortController();
+  const { signal } = state.ctrl;
+  for (const t of todo) state.results.set(t.id, { status: 'loading' });
+  state.running = todo.length;
+  renderCompareHistory();
+  let next = 0;
+  const work = async () => {
+    while (next < todo.length && !signal.aborted) {
+      const t = todo[next++];
+      try {
+        const d = await fetchData('player', t.id, t.snrA, signal);
+        state.results.set(t.id, { status: 'ok', meetings: meetingsIn(d.games, t.snrB), name: d.tournament?.name || null });
+      } catch (e) {
+        if (e?.name === 'AbortError') { state.results.delete(t.id); continue; }
+        state.results.set(t.id, { status: 'error', message: e?.message });
+      }
+      if (ch === state) renderCompareHistory();
+    }
+  };
+  await Promise.all(Array.from({ length: CH_PARALLEL }, work));
+  for (const t of todo) if (state.results.get(t.id)?.status === 'loading') state.results.delete(t.id);
+  state.running = 0;
+  if (ch === state) renderCompareHistory();
+}
+
 function renderBoards() {
   el.list.replaceChildren();
   el.clearFilter.hidden = !filterValue();
   if (!data) return;
+  if (current.compare) return data.a ? renderCompare() : undefined;
   if (current.player) return renderPlayer();
   const q = norm(filterValue());
   (current.view === 'ranking' ? renderRanking : renderPairings)(q);
@@ -331,16 +619,17 @@ function fillSiblings(list, currentId) {
   if (sibs.some((x) => x.id === currentId)) el.sib.value = currentId;
 }
 
-function updateChrome(id, round, view, player) {
+function updateChrome(id, round, view, player, compare) {
+  const sub = !!(player || compare);
   el.view.hidden = false;
-  el.source.href = player ? buildPlayerUrl(id, player) : buildSourceUrl(id, round, view);
+  el.source.href = player ? buildPlayerUrl(id, player) : buildSourceUrl(id, round, compare ? 'pairings' : view);
   el.copyStatus.textContent = '';
-  for (const t of el.tabs) t.setAttribute('aria-pressed', String(!player && t.dataset.view === view));
-  // On a profile the round and tournament pickers don't apply; offer a way back instead.
-  el.roundNav.hidden = !!player;
-  el.back.hidden = !player;
+  for (const t of el.tabs) t.setAttribute('aria-pressed', String(!sub && t.dataset.view === view));
+  // On a profile or comparison the round and tournament pickers don't apply; offer a way back instead.
+  el.roundNav.hidden = sub;
+  el.back.hidden = !sub;
   el.backLabel.textContent = `Back to ${view === 'ranking' ? 'ranking after' : 'round'} ${round}`;
-  if (player) el.sibWrap.hidden = true;
+  if (sub) el.sibWrap.hidden = true;
 }
 
 const MESSAGES = {
@@ -353,13 +642,17 @@ const MESSAGES = {
 const NOT_AVAILABLE = ['not_published', 'round_not_found'];
 
 // ---------- load ----------
-async function load(id, round, view, { url = 'push', focus = false, fallbackRound = null, player = null } = {}) {
-  current = { tournament: id, round, view, player };
-  setUrl(id, round, view, url, player);
-  document.title = player ? `Player ${player} · ${id} · Chess Pairings & Results` : `${view === 'ranking' ? 'Ranking' : 'Round'} ${round} · ${id} · Chess Pairings & Results`;
+async function load(id, round, view, { url = 'push', focus = false, fallbackRound = null, player = null, compare = null } = {}) {
+  if (compare) player = null;
+  current = { tournament: id, round, view, player, compare };
+  setUrl(id, round, view, url, { player, compare });
+  // Leaving a comparison stops its background checks of other tournaments.
+  if (ch && ch.key !== compareKey(id, compare)) ch.ctrl?.abort();
+  document.title = compare ? `Compare players ${compare.a} and ${compare.b} · ${id} · Chess Pairings & Results`
+    : player ? `Player ${player} · ${id} · Chess Pairings & Results` : `${view === 'ranking' ? 'Ranking' : 'Round'} ${round} · ${id} · Chess Pairings & Results`;
   el.input.value = id;
   showTournamentError('');
-  updateChrome(id, round, view, player);
+  updateChrome(id, round, view, player, compare);
   const mine = ++seq;
   controller?.abort();
   controller = new AbortController();
@@ -367,17 +660,20 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
   el.retrieved.textContent = '';
   el.filterWrap.hidden = true;
   el.refresh.disabled = true;
-  setStatus(player ? 'Loading player…' : view === 'ranking' ? 'Loading ranking…' : 'Loading pairings…');
+  setStatus(compare ? 'Loading both players…' : player ? 'Loading player…' : view === 'ranking' ? 'Loading ranking…' : 'Loading pairings…');
 
   try {
-    const d = await fetchData(player ? 'player' : view, id, player ?? round, controller.signal);
+    const d = compare ? await fetchPair(id, compare, controller.signal) : await fetchData(player ? 'player' : view, id, player ?? round, controller.signal);
     if (mine !== seq) return;
     data = d;
     el.name.textContent = d.tournament.name || id;
-    if (player) {
-      document.title = `${d.player.name} · ${d.tournament.name || id} · Chess Pairings & Results`;
+    if (player || compare) {
+      document.title = compare
+        ? `${d.a.player.name} vs ${d.b.player.name} · ${d.tournament.name || id} · Chess Pairings & Results`
+        : `${d.player.name} · ${d.tournament.name || id} · Chess Pairings & Results`;
       renderBoards();
-      loadPlayerTournaments(id, player);
+      if (compare) loadCompareHistory(id, compare);
+      else loadPlayerTournaments(id, player);
       el.retrieved.textContent = `Data retrieved from Chess-Results at ${new Date(d.retrievedAt).toLocaleString()}. This is when this site fetched it, not when results were published.${d.sourceNote ? ` ${d.sourceNote}.` : ''}`;
       return;
     }
@@ -396,8 +692,8 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
     data = null;
     const t = e.data?.tournament;
     el.name.textContent = t?.name || id;
-    if (e.data?.siblings && !player) fillSiblings(e.data.siblings, id);
-    if (player) { /* round controls are hidden on a profile */ } else if (t && e.data.rounds) fillRounds(e.data.rounds, round, round);
+    if (e.data?.siblings && !player && !compare) fillSiblings(e.data.siblings, id);
+    if (player || compare) { /* round controls are hidden on a profile or comparison */ } else if (t && e.data.rounds) fillRounds(e.data.rounds, round, round);
     else { rounds = []; el.select.replaceChildren(node('option', { value: '' }, `Round ${round}`)); el.prev.disabled = el.next.disabled = true; }
     const [tone, fixed] = MESSAGES[code] ?? ['err', null];
     let msg = fixed ?? e.message;
@@ -413,11 +709,11 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
 
 // ---------- startup / routing ----------
 function route(urlMode) {
-  const { rawTournament, rawRound, rawPlayer, view, q } = readUrl();
+  const { rawTournament, rawRound, rawPlayer, rawCompare, view, q } = readUrl();
   el.filter.value = q;
   el.clearFilter.hidden = !q;
   if (rawTournament === null) {
-    seq++; controller?.abort(); data = null;
+    seq++; controller?.abort(); ch?.ctrl?.abort(); data = null;
     el.view.hidden = true; el.filterWrap.hidden = true; el.list.replaceChildren();
     el.retrieved.textContent = ''; setStatus('');
     el.input.value = ''; showTournamentError('');
@@ -441,17 +737,23 @@ function route(urlMode) {
     setStatus(`Invalid round “${rawRound}”. Round must be a positive whole number.`, 'err');
     return;
   }
-  let player = null;
-  if (rawPlayer !== null) {
-    player = parsePlayerNo(rawPlayer);
-    if (!player) {
-      el.view.hidden = false; el.name.textContent = id; el.list.replaceChildren(); el.filterWrap.hidden = true;
-      el.input.value = id; showTournamentError('');
-      setStatus(`Invalid player “${rawPlayer}”. Player must be a positive whole number.`, 'err');
-      return;
-    }
+  const invalid = (msg) => {
+    seq++; controller?.abort(); ch?.ctrl?.abort(); data = null;
+    el.view.hidden = false; el.name.textContent = id; el.list.replaceChildren(); el.filterWrap.hidden = true;
+    el.retrieved.textContent = ''; el.input.value = id; showTournamentError('');
+    setStatus(msg, 'err');
+  };
+  let compare = null;
+  if (rawCompare !== null) {
+    compare = parseComparePair(rawCompare);
+    if (!compare) return invalid(`Invalid comparison “${rawCompare}”. Use two different player numbers, like 24-1.`);
   }
-  load(id, round, view, { url: rawRound === null ? 'replace' : urlMode, player });
+  let player = null;
+  if (rawPlayer !== null && !compare) {
+    player = parsePlayerNo(rawPlayer);
+    if (!player) return invalid(`Invalid player “${rawPlayer}”. Player must be a positive whole number.`);
+  }
+  load(id, round, view, { url: rawRound === null ? 'replace' : urlMode, player, compare });
 }
 
 // The player filter is deliberately NOT cleared when tournament, round or page changes.
@@ -480,7 +782,7 @@ el.sib.addEventListener('change', () => {
 });
 for (const t of el.tabs) {
   t.addEventListener('click', () => {
-    if (current.tournament && (current.player || t.dataset.view !== current.view)) load(current.tournament, current.round, t.dataset.view, { url: 'push' });
+    if (current.tournament && (current.player || current.compare || t.dataset.view !== current.view)) load(current.tournament, current.round, t.dataset.view, { url: 'push' });
   });
 }
 el.back.addEventListener('click', () => {
@@ -490,6 +792,17 @@ el.back.addEventListener('click', () => {
 el.list.addEventListener('click', (ev) => {
   if (ev.target.closest('#pt-more')) { pt.expanded = !pt.expanded; renderPlayerTournaments(); return; }
   if (ev.target.closest('#pt-retry')) { pt = null; loadPlayerTournaments(current.tournament, current.player); return; }
+  if (ev.target.closest('#ch-retry')) { ch = null; loadCompareHistory(current.tournament, current.compare); return; }
+  if (ev.target.closest('#ch-more')) { checkShared(compareKey(current.tournament, current.compare)); return; }
+  const cmp = ev.target.closest('a[data-compare]');
+  if (cmp && ev.button === 0 && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey) {
+    const pair = parseComparePair(cmp.dataset.compare);
+    if (!pair || !current.tournament) return;
+    ev.preventDefault();
+    load(current.tournament, current.round, current.view, { url: 'push', focus: true, compare: pair });
+    window.scrollTo({ top: 0 });
+    return;
+  }
   const internal = ev.target.closest('a[data-internal]');
   if (internal && ev.button === 0 && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey) {
     ev.preventDefault();
@@ -512,7 +825,7 @@ const step = (d) => {
 };
 el.prev.addEventListener('click', () => step(-1));
 el.next.addEventListener('click', () => step(1));
-el.refresh.addEventListener('click', () => current.tournament && load(current.tournament, current.round, current.view, { url: 'none', player: current.player }));
+el.refresh.addEventListener('click', () => current.tournament && load(current.tournament, current.round, current.view, { url: 'none', player: current.player, compare: current.compare }));
 el.filter.addEventListener('input', () => {
   renderBoards();
   if (current.tournament) setUrl(current.tournament, current.round, current.view, 'replace');
@@ -525,7 +838,7 @@ el.clearFilter.addEventListener('click', () => {
 });
 el.copy.addEventListener('click', async () => {
   if (!current.tournament) return;
-  const link = urlFor(current.tournament, current.round, current.view, filterValue(), current.player).href;
+  const link = urlFor(current.tournament, current.round, current.view, filterValue(), { player: current.player, compare: current.compare }).href;
   try {
     await navigator.clipboard.writeText(link);
     el.copyStatus.textContent = 'Link copied.';

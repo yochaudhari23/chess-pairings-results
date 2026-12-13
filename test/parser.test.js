@@ -178,6 +178,20 @@ test('player page: bye kept as reported', () => {
   assert.equal(g.colour, null);
 });
 
+test('player page: unlinked opponents still get their starting number from SNo', () => {
+  const r = parsePlayerPage(fx('player-unlinked-opponents'), 46);
+  assert.equal(r.player.name, 'Sample, Player');
+  assert.equal(r.games.length, 9);
+  assert.deepEqual(r.games.slice(0, 5).map((g) => g.opponent.snr), [241, 157, 179, 15, 17]);
+  assert.equal(r.games[3].opponent.title, 'IM');
+  assert.equal(r.games[3].outcome, 'draw');
+  assert.equal(r.games[7].result, '- 0K'); // kept as reported
+  assert.equal(r.games[7].kind, 'other');
+  const last = r.games[8]; // "not paired", SNo -2: no starting number
+  assert.equal(last.opponent.snr, null);
+  assert.equal(last.opponent.name, 'not paired');
+});
+
 test('player page: unknown player number', () => {
   assert.equal(failP(fx('player-not-found'), 999).code, 'player_not_found');
   assert.equal(failP(fx('tournament-not-found'), 1).code, 'tournament_not_found');

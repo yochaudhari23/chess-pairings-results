@@ -260,8 +260,40 @@ abbr.title {
 /* Other tournaments list */
 .links h4 { margin: 1.25rem 0 .5rem; font-size: .875rem; font-weight: 600; }
 .links #pt-body > p { margin: 0 0 .75rem; }
-.t-list { list-style: none; margin: 0 0 .75rem; padding: 0; border-top: 1px solid var(--border); }
+.t-list, .links ul.t-list { list-style: none; margin: 0 0 .75rem; padding: 0; border-top: 1px solid var(--border); }
 .t-list li { padding: .625rem 0; border-bottom: 1px solid var(--border); display: grid; gap: .125rem; }
 .t-name { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-weight: 500; font-size: .9375rem; }
 .t-list .note { font-size: .8125rem; }
 #pt-more, #pt-retry { margin-top: .25rem; }
+
+/* Head-to-head */
+.res .cmp-link { margin-left: auto; min-height: 2.5rem; padding: .375rem .875rem; }
+.pair-table th.c, .pair-table td.c { width: 1%; white-space: nowrap; text-align: right; }
+.pair-table td.c .cmp-link { min-height: 2.25rem; padding: .25rem .75rem; }
+.cmp { padding: 1rem; }
+.cmp h3 { margin: 0 0 .25rem; font-size: 1.125rem; font-weight: 600; letter-spacing: -0.01em; }
+.cmp > .note { margin: 0 0 .75rem; }
+.cmp > .note:last-child { margin: .75rem 0 0; }
+.cmp-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: .875rem; }
+.cmp-table col.lbl { width: 36%; }
+.cmp-table th, .cmp-table td { padding: .5rem .375rem; text-align: left; vertical-align: top; overflow-wrap: break-word; }
+.cmp-table thead th { vertical-align: bottom; font-weight: 600; }
+.cmp-table thead .note { margin-bottom: .25rem; font-weight: 400; }
+.cmp-table tbody th, .cmp-table tbody td { border-top: 1px solid var(--border); }
+.cmp-table tbody th { color: var(--muted-foreground); font-weight: 400; font-size: .8125rem; overflow-wrap: normal; hyphens: auto; }
+.cmp-table tbody td { font-weight: 500; font-variant-numeric: tabular-nums; }
+.cmp-table td.lead { font-weight: 700; }
+.cmp-games p { font-size: .875rem; }
+.cmp-games #h2h-sum { margin: 0 0 .5rem; font-size: .9375rem; font-weight: 500; }
+.cmp-games #ch-body > p { margin: 0 0 .75rem; }
+.meet { font-size: .875rem; }
+.meet.sides { display: flex; flex-wrap: wrap; gap: .125rem 1rem; }
+.meet.sides .colour { align-items: baseline; }
+.meet.sides .swatch { align-self: center; }
+#ch-more, #ch-retry { margin-top: .25rem; }
+@media (min-width: 720px) {
+  .cmp { padding: 1.25rem; }
+  .cmp-table col.lbl { width: 30%; }
+  .cmp-table tbody th { font-size: .875rem; }
+  .cmp-table th, .cmp-table td { padding: .625rem .75rem; }
+}
