@@ -6,14 +6,16 @@ Mobile-first viewer for [Chess-Results](https://chess-results.com) board pairing
 https://<github-user>.github.io/<repo>/?tournament=tnr1550738&round=1
 ```
 
-Scope is deliberately narrow: pairings and results only (no standings, profiles, logins or analysis).
+Pages: **Pairings** (board, White, result) and **Ranking** (the source's "Rank after Round N" list for the selected round). A tournament selector lists the sibling tournaments of the same event (Chess-Results' "Tournament selection" row). The player filter is kept when you change round, page or tournament until you clear it, and is stored in the link as `&q=` (`&view=ranking` selects the ranking page). No profiles, logins, ratings dashboards or analysis.
+
+Note: Chess-Results' full crosstable (`art=4`) ignores the round parameter and always shows the latest state, so per-round rankings use `art=1&rd=N` instead; use "Open on Chess-Results" for the original page.
 
 ## How it works
 
 Chess-Results sends **no CORS headers** (verified with `curl -H Origin:` and a real browser `fetch` from another origin: blocked), so a static page cannot read it directly. Architecture:
 
 - `index.html`, `src/` – static Vite frontend, hosted on GitHub Pages.
-- `worker/index.js` – Cloudflare Worker `GET /api/pairings?tournament=tnr…&round=N`. Accepts **only** a validated ID and round, builds the upstream URL itself (`https://s2.chess-results.com/<id>.aspx?lan=1&art=2&rd=<n>&SNode=S0`), never accepts URLs, has an 8 s timeout, a 2 MB response cap, a 60 s bounded in-memory cache (200 entries; deterministic errors 30 s; upstream failures never cached), exact-origin CORS allow-list, and reports blocks/rate limits as errors instead of working around them. `robots.txt` on the source allows general crawling.
+- `worker/index.js` – Cloudflare Worker `GET /api/pairings|ranking?tournament=tnr…&round=N`. Accepts **only** a validated ID and round, builds the upstream URL itself (`https://s2.chess-results.com/<id>.aspx?lan=1&art=2&rd=<n>&SNode=S0`), never accepts URLs, has an 8 s timeout, a 2 MB response cap, a 60 s bounded in-memory cache (200 entries; deterministic errors 30 s; upstream failures never cached), exact-origin CORS allow-list, and reports blocks/rate limits as errors instead of working around them. `robots.txt` on the source allows general crawling.
 - `shared/` – ID validation, source URL construction and the HTML parser (pure, no UI/network), used by the Worker, the frontend and tests.
 
 Parser notes (observed on the live page): tournament name = first `<h2>`; rounds come from the "Board Pairings" row (`Rd.N`, total as `Rd.2/6`), only rounds listed there are offered; columns are found by header (`Bo.`, `White`, `Result`, `Black`); the source emits malformed cells (`<td & colsp …>`), so cells are split tolerantly. Results are shown exactly as reported: `+ - -` / `- - +` / `- - -` are forfeits (the last is a double forfeit), a `bye` opponent is a bye, and **pending means only** "pairing present, result cell empty". Layouts without White/Black/Result headers (e.g. team events) are reported as unsupported.

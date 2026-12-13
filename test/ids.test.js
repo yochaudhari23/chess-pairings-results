@@ -26,4 +26,6 @@ test('source URL is built only from validated parts', () => {
     'https://s2.chess-results.com/tnr1550738.aspx?lan=1&art=2&rd=2&SNode=S0');
   assert.throws(() => buildSourceUrl('tnr1&x=', 1));
   assert.throws(() => buildSourceUrl('tnr1', 0));
+  assert.equal(buildSourceUrl('tnr1', 2, 'ranking'), 'https://s2.chess-results.com/tnr1.aspx?lan=1&art=1&rd=2&SNode=S0');
+  assert.throws(() => buildSourceUrl('tnr1', 2, 'art=4'));
 });

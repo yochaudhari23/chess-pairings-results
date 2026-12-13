@@ -1,9 +1,9 @@
-// Cloudflare Worker: GET /api/pairings?tournament=tnr123&round=1  ->  normalized JSON.
+// Cloudflare Worker: GET /api/pairings|ranking?tournament=tnr123&round=1  ->  normalized JSON.
 // Accepts ONLY a validated tournament ID + round, builds the upstream URL itself
 // (fixed approved host), never forwards arbitrary URLs.
 import { normalizeTournamentId, parseRound } from '../shared/ids.js';
 import { buildSourceUrl } from '../shared/source.js';
-import { parsePairingsPage, PairingsError } from '../shared/parser.js';
+import { parsePairingsPage, parseRankingPage, PairingsError } from '../shared/parser.js';
 
 const UPSTREAM_TIMEOUT_MS = 8000;
 const MAX_UPSTREAM_BYTES = 2_000_000;
@@ -50,8 +50,8 @@ function json(request, env, status, body, maxAgeSec = 0) {
 
 const errBody = (code, message, extra = {}) => ({ error: { code, message }, ...extra });
 
-async function fetchUpstream(id, round) {
-  const url = buildSourceUrl(id, round); // host is a constant; id/round already validated
+async function fetchUpstream(id, round, view) {
+  const url = buildSourceUrl(id, round, view); // host is a constant; id/round already validated
   let res;
   try {
     res = await fetch(url, {
@@ -75,16 +75,19 @@ async function fetchUpstream(id, round) {
   return html;
 }
 
-async function compute(id, round) {
+const withId = (id, siblings = []) => siblings.map((x) => (x.current ? { ...x, id } : x));
+const ROUTES = { '/api/pairings': ['pairings', parsePairingsPage], '/api/ranking': ['ranking', parseRankingPage] };
+
+async function compute(id, round, view, parse) {
   try {
-    const html = await fetchUpstream(id, round);
-    const data = parsePairingsPage(html, round);
-    return { status: 200, ttl: OK_TTL_MS, body: { ...data, tournament: { id, ...data.tournament }, retrievedAt: new Date().toISOString() } };
+    const html = await fetchUpstream(id, round, view);
+    const data = parse(html, round);
+    return { status: 200, ttl: OK_TTL_MS, body: { ...data, tournament: { id, ...data.tournament }, siblings: withId(id, data.siblings), retrievedAt: new Date().toISOString() } };
   } catch (e) {
     if (!(e instanceof PairingsError)) {
       return { status: 502, ttl: 0, body: errBody('upstream_error', 'Unexpected problem reading Chess-Results.') };
     }
-    const extra = e.tournament ? { tournament: { id, ...e.tournament }, rounds: e.rounds } : {};
+    const extra = e.tournament ? { tournament: { id, ...e.tournament }, rounds: e.rounds, siblings: withId(id, e.siblings) } : {};
     const transient = e.code === 'upstream_error' || e.code === 'upstream_timeout';
     return { status: STATUS[e.code] ?? 502, ttl: transient ? 0 : ERR_TTL_MS, body: errBody(e.code, e.message, extra) };
   }
@@ -96,19 +99,21 @@ export async function handle(request, env = {}) {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return json(request, env, 405, errBody('invalid_input', 'Method not allowed.'));
   }
-  if (url.pathname !== '/api/pairings') return json(request, env, 404, errBody('invalid_input', 'Not found.'));
+  const route = ROUTES[url.pathname];
+  if (!route) return json(request, env, 404, errBody('invalid_input', 'Not found.'));
+  const [view, parse] = route;
 
   const id = normalizeTournamentId(url.searchParams.get('tournament'));
   const round = parseRound(url.searchParams.get('round') ?? '1');
   if (!id) return json(request, env, 400, errBody('invalid_input', 'Tournament must look like tnr1550738.'));
   if (!round) return json(request, env, 400, errBody('invalid_input', 'Round must be a positive whole number.'));
 
-  const key = `${id}:${round}`;
+  const key = `${view}:${id}:${round}`;
   const now = Date.now();
   let hit = cache.get(key);
   if (!hit || hit.exp <= now) {
     cache.delete(key);
-    const r = await compute(id, round);
+    const r = await compute(id, round, view, parse);
     hit = { ...r, exp: now + r.ttl };
     if (r.ttl > 0) {
       if (cache.size >= CACHE_MAX_ENTRIES) cache.delete(cache.keys().next().value);

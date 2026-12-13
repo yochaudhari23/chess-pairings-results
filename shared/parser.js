@@ -42,8 +42,8 @@ function extractName(html) {
   return null;
 }
 
-function extractRounds(html) {
-  const i = html.search(/Board Pairings/i);
+function extractRounds(html, label = 'Board Pairings') {
+  const i = html.search(new RegExp(label, 'i'));
   if (i < 0) return { rounds: [], totalRounds: null };
   const end = html.indexOf('</tr>', i);
   const t = decodeEntities(html.slice(i, end < 0 ? undefined : end).replace(/<[^>]*>/g, ' '));
@@ -54,6 +54,21 @@ function extractRounds(html) {
     if (m[2]) total = Math.max(total ?? 0, Number(m[2]));
   }
   return { rounds: [...rounds].sort((a, b) => a - b), totalRounds: total };
+}
+
+/** "Tournament selection" row: sibling tournaments of the same event. The current one is unlinked. */
+export function extractSiblings(html) {
+  const i = html.search(/Tournament selection/i);
+  if (i < 0) return [];
+  const end = html.indexOf('</tr>', i);
+  const row = html.slice(i, end < 0 ? undefined : end);
+  const out = [];
+  const re = /<a\b[^>]*href="[^"]*?(tnr[0-9]+)\.aspx[^"]*"[^>]*>([\s\S]*?)<\/a>|<i>\s*<b>([\s\S]*?)<\/b>\s*<\/i>/gi;
+  for (const m of row.matchAll(re)) {
+    if (m[1]) out.push({ id: m[1].toLowerCase(), label: text(m[2]), current: false });
+    else out.push({ id: null, label: text(m[3]), current: true });
+  }
+  return out.filter((x) => x.label).slice(0, 50);
 }
 
 const SCORE = '(?:1\\/2|0\\.5|½|1|0)';
@@ -98,7 +113,8 @@ export function parsePairingsPage(html, round) {
     throw new PairingsError('tournament_not_found', 'Tournament not found on Chess-Results.');
   }
   const tournament = { name: name ?? '', totalRounds };
-  const ctx = { tournament, rounds };
+  const siblings = extractSiblings(html);
+  const ctx = { tournament, rounds, siblings };
 
   const sec = html.search(/<h2\b[^>]*>\s*Pairings\s*\/\s*Results\s*<\/h2>/i);
   const scope = sec >= 0 ? html.slice(sec) : '';
@@ -155,9 +171,68 @@ export function parsePairingsPage(html, round) {
   const upd = html.match(/Last update\s+([^<,]+?)(?:,|<)/i);
   return {
     tournament,
+    siblings,
     rounds: rounds.includes(round) ? rounds : [...rounds, round].sort((a, b) => a - b),
     round,
     sourceNote: upd ? `Chess-Results page reports: last update ${upd[1].trim()}` : null,
     boards,
+  };
+}
+
+/**
+ * Ranking after a round (Chess-Results art=1&rd=N, "Rank after Round N").
+ * Columns are taken from the source headers; blank-header columns are dropped.
+ * @returns {{tournament, siblings, rounds:number[], round:number, columns:{label:string}[], nameCol:number, rows:string[][], sourceNote}}
+ */
+export function parseRankingPage(html, round) {
+  const name = extractName(html);
+  const { rounds } = extractRounds(html, 'Ranking list after');
+  const siblings = extractSiblings(html);
+  if (!name && rounds.length === 0) {
+    throw new PairingsError('tournament_not_found', 'Tournament not found on Chess-Results.');
+  }
+  const tournament = { name: name ?? '', totalRounds: null };
+  const ctx = { tournament, rounds, siblings };
+
+  const sec = html.search(/<h2\b[^>]*>\s*(?:Final\s+)?Rank(?:ing)?\s+after\s+(?:Round\s+)?[0-9]/i);
+  const scope = sec >= 0 ? html.slice(sec) : '';
+  const tableMatch = scope.match(/<table\b[^>]*class="[^"]*\bCRs1\b[^"]*"[^>]*>([\s\S]*?)<\/table>/i);
+  if (!tableMatch) {
+    if (rounds.includes(round)) {
+      throw new PairingsError('unsupported_format', 'This ranking is listed, but its table was not recognised.', ctx);
+    }
+    const max = rounds.length ? Math.max(...rounds) : 0;
+    throw new PairingsError(round > max ? 'not_published' : 'round_not_found',
+      round > max ? `The ranking after round ${round} is not available yet.` : `Ranking after round ${round} was not found.`, ctx);
+  }
+  const h2 = scope.match(/<h2\b[^>]*>[^<]*?after\s+(?:Round\s+)?([0-9]+)/i); // "Rank after Round 3" / "Final Ranking after 6 Rounds"
+  if (h2 && Number(h2[1]) !== round) {
+    throw new PairingsError('unsupported_format', 'The source returned a different round than requested.', ctx);
+  }
+  const trs = [...tableMatch[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) => m[1]);
+  const headers = trs.length ? cellsOf(trs[0]) : [];
+  const keep = headers.map((h, i) => (h ? i : -1)).filter((i) => i >= 0);
+  const lower = headers.map((h) => h.toLowerCase());
+  if (!lower.includes('name') || !lower.some((h) => /^rk\.?$/.test(h))) {
+    throw new PairingsError('unsupported_format', 'This ranking layout is not supported yet.', ctx);
+  }
+  const rows = [];
+  for (const tr of trs.slice(1)) {
+    const c = cellsOf(tr);
+    if (c.length < headers.length) continue;
+    rows.push(keep.map((i) => c[i]));
+  }
+  if (!rows.length) throw new PairingsError('not_published', `The ranking after round ${round} is not available yet.`, ctx);
+  const columns = keep.map((i) => ({ label: headers[i] }));
+  const upd = html.match(/Last update\s+([^<,]+?)(?:,|<)/i);
+  return {
+    tournament,
+    siblings,
+    rounds,
+    round,
+    columns,
+    nameCol: columns.findIndex((c) => c.label.toLowerCase() === 'name'),
+    rows,
+    sourceNote: upd ? `Chess-Results page reports: last update ${upd[1].trim()}` : null,
   };
 }

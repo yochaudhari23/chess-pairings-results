@@ -78,3 +78,28 @@ table.board-table { display: none; width: 100%; border-collapse: collapse; backg
   .actions a { grid-column: auto; }
 }
 footer.site { color: var(--muted); font-size: .85rem; padding-bottom: 1.5rem; }
+
+/* views, tournament selector, filter clear */
+.view-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: .25rem; }
+.view-tabs button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 700; }
+.sibling select { width: 100%; min-width: 0; }
+.sibling label { font-size: .85rem; margin-bottom: .15rem; }
+#filter-wrap .row button { flex: none; }
+.rank-card .pts { font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.rank-card .head { display: flex; justify-content: space-between; gap: .5rem; align-items: baseline; }
+.rank-card .nm { font-weight: 700; min-width: 0; }
+.rank-card .rk { color: var(--muted); font-weight: 700; margin-right: .35rem; }
+.rank-card dl { grid-template-columns: 4.5rem 1fr; }
+.rank-table-wrap { display: none; }
+@media (min-width: 720px) {
+  .rank-table-wrap { display: block; overflow-x: auto; }
+  .board-table td.n, .board-table th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .controls { grid-template-columns: minmax(0, 18rem) auto 1fr; }
+  .controls:not(:has(#sibling-wrap:not([hidden]))) { grid-template-columns: auto 1fr; }
+}
+@media (min-width: 720px) {
+  .controls, .controls:not(:has(#sibling-wrap:not([hidden]))) { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem .75rem; }
+  .sibling { width: 14rem; }
+  .actions { display: flex; flex-wrap: wrap; margin-left: auto; }
+  .actions button, .actions a { white-space: nowrap; }
+}

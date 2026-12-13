@@ -81,3 +81,43 @@ test('classifyResult', () => {
   assert.equal(classifyResult('0 - 0', 'A', 'B').kind, 'other');
   assert.equal(classifyResult('adjourned', 'A', 'B').kind, 'other');
 });
+
+import { parseRankingPage, extractSiblings } from '../shared/parser.js';
+
+test('sibling tournaments come from the "Tournament selection" row', () => {
+  const s = extractSiblings(fx('round1-completed-forfeit-bye'));
+  assert.equal(s.length, 9);
+  assert.deepEqual(s[0], { id: 'tnr1550733', label: 'OPEN', current: false });
+  assert.deepEqual(s[1], { id: null, label: 'Under 7', current: true });
+  assert.equal(s[8].label, 'Blitz');
+  assert.deepEqual(extractSiblings('<h2>x</h2>'), []);
+});
+
+test('ranking after a round: header-driven columns, rows as reported', () => {
+  const r = parseRankingPage(fx('ranking-after-round3'), 3);
+  assert.equal(r.round, 3);
+  assert.deepEqual(r.rounds, [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(r.columns.slice(0, 4).map((c) => c.label), ['Rk.', 'SNo', 'Name', 'sex']);
+  assert.equal(r.columns.at(-1).label, 'TB5');
+  assert.equal(r.nameCol, 2);
+  assert.ok(r.rows.length > 20);
+  assert.ok(r.rows.every((row) => row.length === r.columns.length));
+  assert.match(r.rows[0][r.nameCol], /^Player \d+$/);
+  assert.equal(r.siblings.length, 9);
+});
+
+test('ranking for an unavailable round', () => {
+  assert.equal(fail2(fx('ranking-round7-unavailable'), 7).code, 'not_published');
+  assert.equal(fail2(fx('tournament-not-found'), 1).code, 'tournament_not_found');
+});
+function fail2(html, round) {
+  try { parseRankingPage(html, round); } catch (e) { return e; }
+  assert.fail('expected error');
+}
+
+test('final ranking uses a different heading ("Final Ranking after 6 Rounds")', () => {
+  const r = parseRankingPage(fx('ranking-final-after-round6'), 6);
+  assert.equal(r.round, 6);
+  assert.ok(r.rows.length > 20);
+  assert.equal(fail2(fx('ranking-final-after-round6'), 5).code, 'unsupported_format'); // wrong round returned
+});

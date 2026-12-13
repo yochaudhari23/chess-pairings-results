@@ -29,7 +29,15 @@
 
     <section id="view" hidden aria-labelledby="t-name">
       <h2 id="t-name"></h2>
-      <div class="controls" role="group" aria-label="Round and actions">
+      <div class="view-tabs" role="group" aria-label="Page">
+        <button type="button" id="tab-pairings" data-view="pairings">Pairings</button>
+        <button type="button" id="tab-ranking" data-view="ranking">Ranking</button>
+      </div>
+      <div class="controls" role="group" aria-label="Tournament, round and actions">
+        <div id="sibling-wrap" class="sibling" hidden>
+          <label for="sibling-select">Tournament</label>
+          <select id="sibling-select"></select>
+        </div>
         <div class="round-nav">
           <button type="button" id="prev" aria-label="Previous round">‹</button>
           <label for="round-select" class="sr">Round</label>
@@ -47,8 +55,11 @@
 
     <section id="results" tabindex="-1" aria-live="polite">
       <div id="filter-wrap" hidden>
-        <label for="filter">Filter players in this round</label>
-        <input id="filter" type="search" autocomplete="off" placeholder="Player name" />
+        <label for="filter">Filter players (kept when you change round or page)</label>
+        <div class="row">
+          <input id="filter" type="search" autocomplete="off" placeholder="Player name" />
+          <button type="button" id="clear-filter" hidden>Clear</button>
+        </div>
       </div>
       <p id="status" class="status" role="status"></p>
       <div id="board-list"></div>
