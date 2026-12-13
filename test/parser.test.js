@@ -18,6 +18,8 @@ test('round 1: name, rounds, completed games, forfeits, bye', () => {
   assert.deepEqual(r.boards[0], {
     board: '1', white: 'Player 01', black: 'Player 02', result: '0 - 1',
     kind: 'played', outcome: 'black', note: 'Black won',
+    whiteInfo: { snr: 24, title: null, rating: null },
+    blackInfo: { snr: 1, title: null, rating: '1404' },
   });
   const byResult = (res) => r.boards.find((b) => b.result === res);
   assert.equal(byResult('1 - 0').outcome, 'white');
@@ -120,4 +122,71 @@ test('final ranking uses a different heading ("Final Ranking after 6 Rounds")', 
   assert.equal(r.round, 6);
   assert.ok(r.rows.length > 20);
   assert.equal(fail2(fx('ranking-final-after-round6'), 5).code, 'unsupported_format'); // wrong round returned
+});
+
+import { parsePlayerPage, snrOf, classifyPlayerResult } from '../shared/parser.js';
+const failP = (html, snr) => { try { parsePlayerPage(html, snr); } catch (e) { return e; } assert.fail('expected error'); };
+
+test('pairings carry player numbers, titles and ratings (0 = unrated → null)', () => {
+  const [b] = parsePairingsPage(fx('pairings-titles-ratings'), 1).boards;
+  assert.deepEqual(b.whiteInfo, { snr: 31, title: null, rating: '1500' });
+  assert.deepEqual(b.blackInfo, { snr: 1, title: 'FM', rating: '2064' });
+  const u7 = parsePairingsPage(fx('round1-completed-forfeit-bye'), 1).boards;
+  assert.equal(u7[0].whiteInfo.rating, null); // listed as 0
+  assert.equal(u7[0].blackInfo.rating, '1404');
+  assert.equal(u7[23].blackInfo.snr, null); // bye has no player link
+});
+
+test('ranking rows carry player numbers', () => {
+  const r = parseRankingPage(fx('ranking-after-round3'), 3);
+  assert.equal(r.meta.length, r.rows.length);
+  assert.ok(r.meta.every((m) => Number.isInteger(m.snr)));
+});
+
+test('player page: titled FIDE player', () => {
+  const r = parsePlayerPage(fx('player-fide-titled'), 1);
+  assert.deepEqual(r.player, { snr: 1, name: 'Sample, Player', title: 'FM', rating: '2064', fideId: '12345678', federation: 'IND', points: '5', rank: '4', startingRank: '1' });
+  assert.ok(r.info.some((x) => x.label === 'Performance rating'));
+  assert.equal(r.games.length, 6);
+  assert.deepEqual(r.games[0], {
+    round: 1, board: '1', colour: 'black',
+    opponent: { name: r.games[0].opponent.name, snr: 31, title: null, rating: '1500', federation: 'IND', points: '1,5' },
+    result: '1', kind: 'played', outcome: 'win', note: 'Win',
+  });
+  assert.equal(r.games[1].colour, 'white');
+  assert.equal(r.games[4].outcome, 'loss');
+});
+
+test('player page: unrated player, draw and a game not yet played', () => {
+  const r = parsePlayerPage(fx('player-unrated-pending'), 3);
+  assert.equal(r.player.rating, null);
+  assert.equal(r.player.fideId, null);
+  assert.equal(r.player.name, 'Sample, Player'); // trailing comma from the source removed
+  assert.equal(r.games[0].result, '½');
+  assert.equal(r.games[0].outcome, 'draw');
+  const last = r.games.at(-1);
+  assert.equal(last.kind, 'pending');
+  assert.equal(last.result, '');
+  assert.equal(last.colour, 'black');
+});
+
+test('player page: bye kept as reported', () => {
+  const g = parsePlayerPage(fx('player-bye'), 47).games[0];
+  assert.equal(g.kind, 'bye');
+  assert.equal(g.result, '- 1');
+  assert.equal(g.opponent.snr, null);
+  assert.equal(g.colour, null);
+});
+
+test('player page: unknown player number', () => {
+  assert.equal(failP(fx('player-not-found'), 999).code, 'player_not_found');
+  assert.equal(failP(fx('tournament-not-found'), 1).code, 'tournament_not_found');
+});
+
+test('snrOf / classifyPlayerResult', () => {
+  assert.equal(snrOf('<a href="https://chess-results.com/tnr1.aspx?lan=1&amp;art=9&amp;fed=IND&amp;snr=24">x</a>'), 24);
+  assert.equal(snrOf('bye'), null);
+  assert.equal(classifyPlayerResult('+', 'A').outcome, 'win');
+  assert.equal(classifyPlayerResult('-', 'A').outcome, 'loss');
+  assert.equal(classifyPlayerResult('', 'A').kind, 'pending');
 });

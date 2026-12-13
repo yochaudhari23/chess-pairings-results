@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTournamentInput, parseRound, normalizeTournamentId } from '../shared/ids.js';
-import { buildSourceUrl } from '../shared/source.js';
+import { parseTournamentInput, parseRound, normalizeTournamentId, parsePlayerNo } from '../shared/ids.js';
+import { buildSourceUrl, buildPlayerUrl } from '../shared/source.js';
 
 test('tournament ID', () => {
   assert.equal(normalizeTournamentId(' TNR1550738 '), 'tnr1550738');
@@ -28,4 +28,11 @@ test('source URL is built only from validated parts', () => {
   assert.throws(() => buildSourceUrl('tnr1', 0));
   assert.equal(buildSourceUrl('tnr1', 2, 'ranking'), 'https://s2.chess-results.com/tnr1.aspx?lan=1&art=1&rd=2&SNode=S0');
   assert.throws(() => buildSourceUrl('tnr1', 2, 'art=4'));
+});
+
+test('player number and player URL', () => {
+  assert.equal(parsePlayerNo('12'), 12);
+  for (const bad of ['0', '-1', '1.5', 'x', '', null, '10000']) assert.equal(parsePlayerNo(bad), null);
+  assert.equal(buildPlayerUrl('TNR5', 3), 'https://s2.chess-results.com/tnr5.aspx?lan=1&art=9&snr=3&SNode=S0');
+  assert.throws(() => buildPlayerUrl('tnr5', 0));
 });

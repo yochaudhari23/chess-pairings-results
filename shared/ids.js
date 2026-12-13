@@ -39,3 +39,11 @@ export function parseTournamentInput(input) {
   if (!m) return null;
   return { id: m[1].toLowerCase(), round: parseRound(url.searchParams.get('rd')) };
 }
+
+/** Starting number of a player within a tournament (Chess-Results "snr"). */
+export function parsePlayerNo(value) {
+  const s = String(value ?? '').trim();
+  if (!/^[0-9]{1,4}$/.test(s)) return null;
+  const n = Number(s);
+  return n >= 1 ? n : null;
+}

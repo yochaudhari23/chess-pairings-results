@@ -28,11 +28,22 @@ const text = (html) =>
 
 // Tolerant cell splitting: the source emits malformed cells such as
 // `<td & colsp & class="CRc">`, so we split on any `<td`/`<th` opener.
-function cellsOf(rowHtml) {
+function rawCellsOf(rowHtml) {
   const parts = rowHtml.split(/<t[dh]\b[^>]*>/i);
   parts.shift();
-  return parts.map((p) => text(p.replace(/<\/t[dh]>[\s\S]*$/i, '')));
+  return parts.map((p) => p.replace(/<\/t[dh]>[\s\S]*$/i, ''));
 }
+function cellsOf(rowHtml) {
+  return rawCellsOf(rowHtml).map(text);
+}
+
+/** Starting number from a player link (`…art=9…&snr=12`), or null. */
+export function snrOf(cellHtml) {
+  const m = String(cellHtml ?? '').match(/href="[^"]*?[?&;]snr=([0-9]{1,4})(?:[&"#]|$)/i);
+  return m ? Number(m[1]) : null;
+}
+/** Chess-Results uses 0 (or "-") for "no rating". */
+const ratingOrNull = (v) => (/^[1-9][0-9]{2,3}$/.test(v ?? '') ? v : null);
 
 function extractName(html) {
   for (const m of html.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/gi)) {
@@ -155,14 +166,29 @@ export function parsePairingsPage(html, round) {
   }
 
   const need = Math.max(...Object.values(idx)) + 1;
+  // Unlabelled column right before a name holds the title (FM, WIM…); the first "Rtg" after a name is its rating.
+  const titleIdx = (i) => (i > 0 && headers[i - 1] === '' ? i - 1 : -1);
+  const rtgAfter = (i) => headers.findIndex((h, j) => j > i && h === 'rtg');
+  const col = { wTitle: titleIdx(idx.white), bTitle: titleIdx(idx.black), wRtg: rtgAfter(idx.white), bRtg: rtgAfter(idx.black) };
+  if (col.wRtg > idx.black) col.wRtg = -1;
   const boards = [];
   for (const row of rows.slice(1)) {
-    const c = cellsOf(row);
+    const raw = rawCellsOf(row);
+    const c = raw.map(text);
     if (c.length < need || !c[idx.board]) continue;
     const white = c[idx.white];
     const black = c[idx.black];
     const result = c[idx.result];
-    boards.push({ board: c[idx.board], white, black, result, ...classifyResult(result, white, black) });
+    const side = (nameI, titleI, rtgI) => ({
+      snr: snrOf(raw[nameI]),
+      title: titleI >= 0 && c[titleI] ? c[titleI] : null,
+      rating: rtgI >= 0 ? ratingOrNull(c[rtgI]) : null,
+    });
+    boards.push({
+      board: c[idx.board], white, black, result, ...classifyResult(result, white, black),
+      whiteInfo: side(idx.white, col.wTitle, col.wRtg),
+      blackInfo: side(idx.black, col.bTitle, col.bRtg),
+    });
   }
   if (boards.length === 0) {
     throw new PairingsError('not_published', `Pairings for round ${round} have not been published yet.`, ctx);
@@ -216,11 +242,16 @@ export function parseRankingPage(html, round) {
   if (!lower.includes('name') || !lower.some((h) => /^rk\.?$/.test(h))) {
     throw new PairingsError('unsupported_format', 'This ranking layout is not supported yet.', ctx);
   }
+  const nameI = lower.indexOf('name');
+  const titleI = nameI > 0 && headers[nameI - 1] === '' ? nameI - 1 : -1;
   const rows = [];
+  const meta = [];
   for (const tr of trs.slice(1)) {
-    const c = cellsOf(tr);
+    const raw = rawCellsOf(tr);
+    const c = raw.map(text);
     if (c.length < headers.length) continue;
     rows.push(keep.map((i) => c[i]));
+    meta.push({ snr: snrOf(raw[nameI]), title: titleI >= 0 && c[titleI] ? c[titleI] : null });
   }
   if (!rows.length) throw new PairingsError('not_published', `The ranking after round ${round} is not available yet.`, ctx);
   const columns = keep.map((i) => ({ label: headers[i] }));
@@ -233,6 +264,103 @@ export function parseRankingPage(html, round) {
     columns,
     nameCol: columns.findIndex((c) => c.label.toLowerCase() === 'name'),
     rows,
+    meta,
     sourceNote: upd ? `Chess-Results page reports: last update ${upd[1].trim()}` : null,
   };
+}
+
+// ---------- player info (art=9&snr=N) ----------
+
+/** Player result from the player's own perspective, kept as reported. */
+export function classifyPlayerResult(result, opponent) {
+  if (/^(bye|not paired|spielfrei)$/i.test(opponent) || /^bye$/i.test(opponent)) return { kind: 'bye', note: 'Bye' };
+  if (!result) return { kind: 'pending', note: 'Not played yet' };
+  if (/^\+$/.test(result)) return { kind: 'forfeit', outcome: 'win', note: 'Won by forfeit' };
+  if (/^-$/.test(result)) return { kind: 'forfeit', outcome: 'loss', note: 'Lost by forfeit' };
+  if (result === '1') return { kind: 'played', outcome: 'win', note: 'Win' };
+  if (result === '0') return { kind: 'played', outcome: 'loss', note: 'Loss' };
+  if (result === '½' || result === '1/2' || result === '0.5' || result === '0,5') return { kind: 'played', outcome: 'draw', note: 'Draw' };
+  return { kind: 'other', note: 'Special result, shown as reported' };
+}
+
+/**
+ * @returns {{tournament:{name:string}, player:{name, title, rating, fideId, federation, points, rank, startingRank},
+ *            info:{label:string,value:string}[], games:object[], sourceNote}}
+ */
+export function parsePlayerPage(html, snr) {
+  const name = extractName(html);
+  const sec = html.search(/<h2\b[^>]*>\s*Player info\s*<\/h2>/i);
+  if (!name && sec < 0) throw new PairingsError('tournament_not_found', 'Tournament not found on Chess-Results.');
+  const tournament = { name: name ?? '', totalRounds: null };
+  if (sec < 0) throw new PairingsError('unsupported_format', 'This page does not have a player info section this site can read.', { tournament });
+
+  // Result cells embed a small table with a colour marker; flatten it before splitting rows.
+  let scope = html.slice(sec).replace(
+    /<table>\s*<tr>\s*<td>\s*<div class="Farbe([a-z]*)T"><\/div>\s*<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>\s*<\/tr>\s*<\/table>/gi,
+    (m, colour, res) => `@@${colour || '-'}@@${res}`,
+  );
+  const end = scope.search(/<\/div>/i);
+  if (end > 0) scope = scope.slice(0, end);
+  const tables = [...scope.matchAll(/<table\b[^>]*class="[^"]*\bCRs1\b[^"]*"[^>]*>([\s\S]*?)<\/table>/gi)].map((m) => m[1]);
+  if (!tables.length) throw new PairingsError('player_not_found', `Player ${snr} was not found in this tournament.`, { tournament });
+
+  const info = [];
+  for (const m of tables[0].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const c = cellsOf(m[1]);
+    if (c.length >= 2 && c[0]) info.push({ label: c[0].replace(/\s+$/, ''), value: c[1].replace(/,\s*$/, '') });
+  }
+  const get = (re) => info.find((x) => re.test(x.label))?.value ?? null;
+  const player = {
+    snr,
+    name: get(/^name$/i) ?? '',
+    title: get(/^title$/i),
+    rating: ratingOrNull(get(/^rating$/i)),
+    fideId: /^[1-9][0-9]{3,9}$/.test(get(/^fide-?id$/i) ?? '') ? get(/^fide-?id$/i) : null,
+    federation: get(/^federation$/i),
+    points: get(/^points$/i),
+    rank: get(/^rank$/i),
+    startingRank: get(/^starting rank$/i),
+  };
+  if (!player.name) throw new PairingsError('player_not_found', `Player ${snr} was not found in this tournament.`, { tournament });
+
+  const games = [];
+  const gt = tables[1];
+  if (gt) {
+    const trs = [...gt.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) => m[1]);
+    const headers = trs.length ? cellsOf(trs[0]).map((h) => h.toLowerCase()) : [];
+    const ix = (re) => headers.findIndex((h) => re.test(h));
+    const I = { rd: ix(/^rd\.?$/), bo: ix(/^bo\.?$/), sno: ix(/^sno$/), name: ix(/^name$/), rtg: ix(/^rtg$/), fed: ix(/^fed$/), pts: ix(/^pts\.?$/), res: ix(/^res\.?$/) };
+    if (I.rd < 0 || I.name < 0 || I.res < 0) {
+      throw new PairingsError('unsupported_format', 'The player results table was not recognised.', { tournament });
+    }
+    const titleI = I.name > 0 && headers[I.name - 1] === '' ? I.name - 1 : -1;
+    for (const tr of trs.slice(1)) {
+      const raw = rawCellsOf(tr);
+      const c = raw.map(text);
+      if (c.length <= I.res || !/^[0-9]+$/.test(c[I.rd])) continue;
+      let res = c[I.res];
+      let colour = null;
+      const mk = res.match(/^@@([a-z-]+)@@\s*([\s\S]*)$/);
+      if (mk) { colour = mk[1] === 'w' ? 'white' : mk[1] === 's' ? 'black' : null; res = mk[2].trim(); }
+      const opp = c[I.name];
+      const dash = (v) => (v === '-' || v === '' ? null : v);
+      games.push({
+        round: Number(c[I.rd]),
+        board: I.bo >= 0 ? dash(c[I.bo]) : null,
+        colour,
+        opponent: {
+          name: opp,
+          snr: snrOf(raw[I.name]),
+          title: titleI >= 0 && c[titleI] ? c[titleI] : null,
+          rating: I.rtg >= 0 ? ratingOrNull(c[I.rtg]) : null,
+          federation: I.fed >= 0 ? dash(c[I.fed]) : null,
+          points: I.pts >= 0 ? dash(c[I.pts]) : null,
+        },
+        result: res,
+        ...classifyPlayerResult(res, opp),
+      });
+    }
+  }
+  const upd = html.match(/Last update\s+([^<,]+?)(?:,|<)/i);
+  return { tournament, player, info, games, sourceNote: upd ? `Chess-Results page reports: last update ${upd[1].trim()}` : null };
 }

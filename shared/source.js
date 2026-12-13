@@ -1,4 +1,4 @@
-import { normalizeTournamentId, parseRound } from './ids.js';
+import { normalizeTournamentId, parseRound, parsePlayerNo } from './ids.js';
 
 // The only upstream host this project ever contacts.
 export const SOURCE_HOST = 'https://s2.chess-results.com';
@@ -13,4 +13,20 @@ export function buildSourceUrl(tournamentId, round, view = 'pairings') {
   if (!id || !rd || !VIEWS.includes(view)) throw new Error('Invalid tournament ID, round or view');
   const art = view === 'ranking' ? 1 : 2;
   return `${SOURCE_HOST}/${id}.aspx?lan=1&art=${art}&rd=${rd}&SNode=S0`;
+}
+
+/** Player info page (art=9) from an already-validated ID and starting number. */
+export function buildPlayerUrl(tournamentId, snr) {
+  const id = normalizeTournamentId(tournamentId);
+  const n = parsePlayerNo(snr);
+  if (!id || !n) throw new Error('Invalid tournament ID or player number');
+  return `${SOURCE_HOST}/${id}.aspx?lan=1&art=9&snr=${n}&SNode=S0`;
+}
+
+/** Chess-Results' own player search (a form; users search there themselves). */
+export const PLAYER_SEARCH_URL = `${SOURCE_HOST}/SpielerSuche.aspx?lan=1`;
+
+/** FIDE profile, which lists a FIDE-rated player's rated events. */
+export function fideProfileUrl(fideId) {
+  return /^[1-9][0-9]{3,9}$/.test(String(fideId ?? '')) ? `https://ratings.fide.com/profile/${fideId}` : null;
 }

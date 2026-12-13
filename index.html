@@ -36,11 +36,12 @@
         <button type="button" id="tab-ranking" data-view="ranking">Ranking</button>
       </div>
       <div class="controls" role="group" aria-label="Tournament, round and actions">
+        <button type="button" id="back-to-list" class="secondary" hidden><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='m15 18-6-6 6-6'/></svg><span id="back-label">Back</span></button>
         <div id="sibling-wrap" class="sibling" hidden>
           <label for="sibling-select">Tournament</label>
           <select id="sibling-select"></select>
         </div>
-        <div class="round-nav">
+        <div class="round-nav" id="round-nav">
           <button type="button" id="prev" class="icon-btn" aria-label="Previous round"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='m15 18-6-6 6-6'/></svg></button>
           <label for="round-select" class="sr">Round</label>
           <select id="round-select"></select>

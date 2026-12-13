@@ -226,3 +226,33 @@ button:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }
 }
 footer.site { color: var(--muted-foreground); font-size: .8125rem; padding-block: 2rem 2.5rem; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Player names, titles, ratings */
+.pname { min-width: 0; }
+.player-link { color: inherit; text-decoration: underline; text-decoration-color: var(--border-strong, var(--ring)); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.player-link:hover { text-decoration-color: currentColor; }
+abbr.title {
+  text-decoration: none; display: inline-block; font-size: .6875rem; font-weight: 600; line-height: 1.4; letter-spacing: .02em;
+  padding: 0 .375rem; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--secondary); color: var(--secondary-foreground);
+  vertical-align: .1em;
+}
+.rtg { color: var(--muted-foreground); font-weight: 400; font-size: .875em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Player profile */
+.profile { padding: 1.25rem; margin-bottom: 1rem; }
+.profile h3 { margin: 0 0 .75rem; font-size: 1.125rem; font-weight: 600; letter-spacing: -0.01em; }
+.card dl.facts { margin: 0; display: grid; grid-template-columns: fit-content(60%) minmax(0, 1fr); gap: .375rem 1rem; font-size: .875rem; }
+.card .facts dt { color: var(--muted-foreground); overflow-wrap: break-word; }
+.card .facts dd { margin: 0; font-weight: 500; font-variant-numeric: tabular-nums; }
+@media (min-width: 720px) { .card dl.facts { grid-template-columns: repeat(2, fit-content(12rem) minmax(0, 1fr)); } }
+.section-title { font-size: 1rem; font-weight: 600; margin: 1.25rem 0 .75rem; }
+.colour { display: inline-flex; align-items: center; gap: .375rem; }
+/* Piece colours are literal white/black in both themes; the border keeps both visible. */
+.colour .swatch { width: .75rem; height: .75rem; border: 1px solid var(--ring); border-radius: 2px; flex: none; }
+.colour.white .swatch { background: #fff; }
+.colour.black .swatch { background: #000; }
+.links { padding: 1.25rem; margin-top: 1rem; }
+.links h3 { margin: 0 0 .5rem; font-size: 1rem; font-weight: 600; }
+.links ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .375rem; font-size: .875rem; }
+.links p { margin: .75rem 0 0; }
+#back-to-list { justify-self: start; }
