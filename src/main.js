@@ -12,8 +12,18 @@ const el = {
   refresh: $('refresh'), copy: $('copy'), copyStatus: $('copy-status'), source: $('source-link'),
   results: $('results'), filterWrap: $('filter-wrap'), filter: $('filter'), clearFilter: $('clear-filter'),
   status: $('status'), list: $('board-list'), retrieved: $('retrieved'),
-  back: $('back-to-list'), backLabel: $('back-label'), roundNav: $('round-nav'),
+  change: $('change-tournament'), back: $('back-to-list'), backLabel: $('back-label'), roundNav: $('round-nav'),
 };
+
+// After a tournament has loaded the ID form folds away behind one "Load another tournament" button.
+let formOpen = false;
+function syncForm() {
+  const loaded = !el.view.hidden;
+  el.form.hidden = loaded && !formOpen;
+  el.change.hidden = !loaded || formOpen;
+}
+new MutationObserver(syncForm).observe(el.view, { attributes: true, attributeFilter: ['hidden'] });
+el.change.addEventListener('click', () => { formOpen = true; syncForm(); el.input.focus(); el.input.select(); });
 
 const EXAMPLE_ID = 'tnr1550738';
 const VIEWS = ['pairings', 'ranking'];
@@ -648,8 +658,8 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
   setUrl(id, round, view, url, { player, compare });
   // Leaving a comparison stops its background checks of other tournaments.
   if (ch && ch.key !== compareKey(id, compare)) ch.ctrl?.abort();
-  document.title = compare ? `Compare players ${compare.a} and ${compare.b} · ${id} · Chess Pairings & Results`
-    : player ? `Player ${player} · ${id} · Chess Pairings & Results` : `${view === 'ranking' ? 'Ranking' : 'Round'} ${round} · ${id} · Chess Pairings & Results`;
+  document.title = compare ? `Compare players ${compare.a} and ${compare.b} · ${id} · Chess Knight`
+    : player ? `Player ${player} · ${id} · Chess Knight` : `${view === 'ranking' ? 'Ranking' : 'Round'} ${round} · ${id} · Chess Knight`;
   el.input.value = id;
   showTournamentError('');
   updateChrome(id, round, view, player, compare);
@@ -669,15 +679,15 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
     el.name.textContent = d.tournament.name || id;
     if (player || compare) {
       document.title = compare
-        ? `${d.a.player.name} vs ${d.b.player.name} · ${d.tournament.name || id} · Chess Pairings & Results`
-        : `${d.player.name} · ${d.tournament.name || id} · Chess Pairings & Results`;
+        ? `${d.a.player.name} vs ${d.b.player.name} · ${d.tournament.name || id} · Chess Knight`
+        : `${d.player.name} · ${d.tournament.name || id} · Chess Knight`;
       renderBoards();
       if (compare) loadCompareHistory(id, compare);
       else loadPlayerTournaments(id, player);
       el.retrieved.textContent = `Data retrieved from Chess-Results at ${new Date(d.retrievedAt).toLocaleString()}. This is when this site fetched it, not when results were published.${d.sourceNote ? ` ${d.sourceNote}.` : ''}`;
       return;
     }
-    document.title = `${d.tournament.name || id} · ${view === 'ranking' ? 'Ranking after' : 'Round'} ${round} · Chess Pairings & Results`;
+    document.title = `${d.tournament.name || id} · ${view === 'ranking' ? 'Ranking after' : 'Round'} ${round} · Chess Knight`;
     fillRounds(d.rounds, round);
     fillSiblings(d.siblings, id);
     el.filterWrap.hidden = false;
@@ -709,6 +719,7 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
 
 // ---------- startup / routing ----------
 function route(urlMode) {
+  formOpen = false; syncForm();
   const { rawTournament, rawRound, rawPlayer, rawCompare, view, q } = readUrl();
   el.filter.value = q;
   el.clearFilter.hidden = !q;
@@ -717,7 +728,7 @@ function route(urlMode) {
     el.view.hidden = true; el.filterWrap.hidden = true; el.list.replaceChildren();
     el.retrieved.textContent = ''; setStatus('');
     el.input.value = ''; showTournamentError('');
-    document.title = 'Chess Pairings & Results';
+    document.title = 'Chess Knight';
     return;
   }
   const id = normalizeTournamentId(rawTournament);
@@ -765,10 +776,12 @@ el.form.addEventListener('submit', (ev) => {
     el.input.focus();
     return;
   }
+  formOpen = false; syncForm();
   load(parsed.id, parsed.round ?? 1, current.view, { url: 'push', focus: true });
 });
 el.example.addEventListener('click', () => {
   el.input.value = EXAMPLE_ID;
+  formOpen = false;
   load(EXAMPLE_ID, 1, current.view, { url: 'push', focus: true });
 });
 el.select.addEventListener('change', () => {

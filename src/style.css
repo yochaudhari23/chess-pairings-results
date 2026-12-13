@@ -297,3 +297,28 @@ abbr.title {
   .cmp-table tbody th { font-size: .875rem; }
   .cmp-table th, .cmp-table td { padding: .625rem .75rem; }
 }
+
+/* Chess Knight branding and board backdrop */
+body { position: relative; min-height: 100vh; }
+/* Faint chessboard that fades out down the page */
+body::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 26rem; z-index: -1; pointer-events: none;
+  background: repeating-conic-gradient(var(--foreground) 0 25%, transparent 0 50%) 0 0 / 5rem 5rem;
+  opacity: .045;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 100%); mask-image: linear-gradient(to bottom, #000 0%, transparent 100%);
+}
+header.site { position: relative; padding-block: 1.75rem 1rem; }
+.brand { display: flex; align-items: center; gap: .75rem; position: relative; z-index: 1; }
+.logo { flex: none; width: 2.75rem; height: 2.75rem; padding: .375rem; border-radius: var(--radius-lg); background: var(--primary); color: var(--primary-foreground); box-shadow: var(--shadow-sm); }
+.logo circle { fill: var(--primary); }
+.watermark { position: absolute; right: .5rem; top: .25rem; width: 7.5rem; height: 7.5rem; color: var(--foreground); opacity: .05; transform: scaleX(-1); pointer-events: none; }
+.watermark circle { fill: var(--background); }
+h1 { font-size: 1.625rem; }
+#change-tournament { margin: .25rem 0 .75rem; }
+.panel { background: color-mix(in oklab, var(--card) 92%, transparent); backdrop-filter: blur(4px); }
+/* Rank-and-file strip under the header */
+header.site::after {
+  content: ""; display: block; height: .5rem; margin-top: 1rem; border-radius: 999px; opacity: .12;
+  background: repeating-conic-gradient(var(--foreground) 0 25%, transparent 0 50%) 0 0 / 1rem 1rem;
+}
+@media (min-width: 720px) { .watermark { width: 10rem; height: 10rem; right: 1.5rem; } h1 { font-size: 2rem; } .logo { width: 3.25rem; height: 3.25rem; } }

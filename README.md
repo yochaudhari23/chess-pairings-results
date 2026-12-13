@@ -1,4 +1,4 @@
-# Chess Pairings & Results
+# Chess Knight (Chess Pairings & Results)
 
 Mobile-first viewer for [Chess-Results](https://chess-results.com) board pairings. Pick a tournament, switch rounds, see who plays whom and the recorded result. Shareable URLs:
 

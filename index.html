@@ -3,20 +3,22 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Chess-Results board pairings and recorded results, round by round." />
-  <title>Chess Pairings &amp; Results</title>
+  <meta name="description" content="Chess Knight: Chess-Results pairings, results and rankings, round by round." />
+  <title>Chess Knight</title>
   <!--CSP-->
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%99%9E%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23171717'/%3E%3Cpath fill='%23fafafa' transform='translate(10 8) scale(.8)' d='M30 88h44v-10H30zM34 78c0-20 10-26 14-36-8 2-12 6-16 10l-10 2-4-8c0-8 8-22 20-28l2-8 8 6c12 0 28 12 28 36 0 10-2 18-2 26z'/%3E%3C/svg%3E" />
   <script type="module" src="/src/main.js"></script>
 </head>
 <body>
   <a class="skip" href="#results">Skip to pairings</a>
   <header class="site">
-    <h1>Chess Pairings &amp; Results</h1>
-    <p class="sub">Board pairings and recorded results from Chess-Results</p>
+    <div class="brand"><svg class="logo" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path fill="currentColor" d="M30 88h44v-10H30zM34 78c0-20 10-26 14-36-8 2-12 6-16 10l-10 2-4-8c0-8 8-22 20-28l2-8 8 6c12 0 28 12 28 36 0 10-2 18-2 26z"/><circle cx="46" cy="30" r="3" fill="var(--background)"/></svg><div><h1>Chess Knight</h1>
+    <p class="sub">Pairings, results and rankings from Chess-Results</p></div></div>
+    <svg class="watermark" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path fill="currentColor" d="M30 88h44v-10H30zM34 78c0-20 10-26 14-36-8 2-12 6-16 10l-10 2-4-8c0-8 8-22 20-28l2-8 8 6c12 0 28 12 28 36 0 10-2 18-2 26z"/><circle cx="46" cy="30" r="3" fill="var(--background)"/></svg>
   </header>
 
   <main>
+    <button type="button" id="change-tournament" class="secondary" hidden>Load another tournament</button>
     <form id="tournament-form" class="panel" novalidate>
       <label for="tournament-input">Chess-Results tournament URL or ID</label>
       <div class="row">
