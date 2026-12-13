@@ -314,7 +314,8 @@ header.site { position: relative; padding-block: 1.75rem 1rem; }
 .watermark { position: absolute; right: .5rem; top: .25rem; width: 7.5rem; height: 7.5rem; color: var(--foreground); opacity: .05; transform: scaleX(-1); pointer-events: none; }
 .watermark circle { fill: var(--background); }
 h1 { font-size: 1.625rem; }
-#change-tournament { margin: .25rem 0 .75rem; }
+#change-tournament { margin-left: auto; flex: none; position: relative; z-index: 1; }
+.brand > div { min-width: 0; }
 .panel { background: color-mix(in oklab, var(--card) 92%, transparent); backdrop-filter: blur(4px); }
 /* Rank-and-file strip under the header */
 header.site::after {
@@ -330,4 +331,20 @@ header.site::after {
   .actions { display: flex; gap: .5rem; }
   .actions a.secondary { grid-column: auto; }
   .res .cmp-link { padding: 0; width: 2.5rem; min-height: 2.5rem; }
+}
+
+/* Controls: refresh sits right of the tournament picker; copy link and open-on-source right of the round picker */
+.ctl-row { display: flex; align-items: end; gap: .5rem; min-width: 0; }
+.ctl-row > .sibling, .ctl-row > .round-nav { flex: 1 1 0; min-width: 0; }
+.ctl-row > button, .ctl-row > a.secondary { flex: none; }
+@media (min-width: 720px) {
+  .ctl-row > .sibling { flex: none; }
+  .ctl-row > .round-nav { flex: none; }
+  .ctl-row > button, .ctl-row > a.secondary { white-space: nowrap; }
+}
+@media (max-width: 719.98px) {
+  .round-nav { grid-template-columns: 2.25rem minmax(0, 1fr) 2.25rem; gap: .25rem; }
+  .round-nav button { width: 2.25rem; min-width: 0; }
+  .round-nav select { padding-left: .5rem; padding-right: 1.5rem; background-position: right .375rem center; }
+  .ctl-row { gap: .375rem; }
 }

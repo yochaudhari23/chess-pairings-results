@@ -16,12 +16,12 @@
   <a class="skip" href="#results">Skip to pairings</a>
   <header class="site">
     <div class="brand"><svg class="logo" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path fill="currentColor" d="M30 88h44v-10H30zM34 78c0-20 10-26 14-36-8 2-12 6-16 10l-10 2-4-8c0-8 8-22 20-28l2-8 8 6c12 0 28 12 28 36 0 10-2 18-2 26z"/><circle cx="46" cy="30" r="3" fill="var(--background)"/></svg><div><h1>Chess Knight</h1>
-    <p class="sub">Pairings, results and rankings from Chess-Results</p></div></div>
+    <p class="sub">Pairings, results and rankings from Chess-Results</p></div>
+    <button type="button" id="change-tournament" class="secondary" title="Load another tournament" hidden><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M12 5v14'/><path d='M5 12h14'/></svg><span class="lbl">Load another tournament</span></button></div>
     <svg class="watermark" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path fill="currentColor" d="M30 88h44v-10H30zM34 78c0-20 10-26 14-36-8 2-12 6-16 10l-10 2-4-8c0-8 8-22 20-28l2-8 8 6c12 0 28 12 28 36 0 10-2 18-2 26z"/><circle cx="46" cy="30" r="3" fill="var(--background)"/></svg>
   </header>
 
   <main>
-    <button type="button" id="change-tournament" class="secondary" title="Load another tournament" hidden><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M12 5v14'/><path d='M5 12h14'/></svg><span class="lbl">Load another tournament</span></button>
     <form id="tournament-form" class="panel" novalidate>
       <label for="tournament-input">Chess-Results tournament URL or ID</label>
       <div class="row">
@@ -42,18 +42,20 @@
       </div>
       <div class="controls" role="group" aria-label="Tournament, round and actions">
         <button type="button" id="back-to-list" class="secondary" hidden><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='m15 18-6-6 6-6'/></svg><span id="back-label">Back</span></button>
+        <div class="ctl-row tour-row">
         <div id="sibling-wrap" class="sibling" hidden>
           <label for="sibling-select">Tournament</label>
           <select id="sibling-select"></select>
         </div>
+          <button type="button" id="refresh" class="secondary" title="Refresh Results"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M20 12a8 8 0 1 1-2.34-5.66'/><path d='M20 4v5h-5'/></svg><span class="lbl">Refresh Results</span></button>
+        </div>
+        <div class="ctl-row round-row">
         <div class="round-nav" id="round-nav">
           <button type="button" id="prev" class="icon-btn" aria-label="Previous round"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='m15 18-6-6 6-6'/></svg></button>
           <label for="round-select" class="sr">Round</label>
           <select id="round-select"></select>
           <button type="button" id="next" class="icon-btn" aria-label="Next round"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='m9 18 6-6-6-6'/></svg></button>
         </div>
-        <div class="actions">
-          <button type="button" id="refresh" class="secondary" title="Refresh Results"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M20 12a8 8 0 1 1-2.34-5.66'/><path d='M20 4v5h-5'/></svg><span class="lbl">Refresh Results</span></button>
           <button type="button" id="copy" class="secondary" title="Copy Link"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x='9' y='9' width='11' height='11' rx='2'/><path d='M5 15V6a2 2 0 0 1 2-2h9'/></svg><span class="lbl">Copy Link</span></button>
           <a id="source-link" class="secondary" title="Open on Chess-Results" href="#" target="_blank" rel="noopener noreferrer"><span><span class="lbl">Open on Chess-Results</span><span class="sr"> (opens in a new tab)</span></span><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M14 4h6v6'/><path d='M20 4 10 14'/><path d='M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4'/></svg></a>
         </div>
