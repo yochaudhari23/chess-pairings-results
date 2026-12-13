@@ -83,7 +83,7 @@ function renderPairings(q) {
   );
   if (!boards.length) return;
 
-  const cards = node('ul', { class: 'cards', 'aria-label': `Round ${data.round} boards` });
+  const cards = node('ul', { class: 'cards pair-cards', 'aria-label': `Round ${data.round} boards` });
   for (const b of boards) {
     cards.append(node('li', { class: 'card' },
       node('div', { class: 'bo' }, `Board ${b.board}`),
@@ -92,7 +92,7 @@ function renderPairings(q) {
         node('dt', {}, 'Black'), node('dd', {}, displayName(b.black))),
       node('div', { class: 'res' }, ...resultBlock(b))));
   }
-  const table = node('table', { class: 'board-table' },
+  const table = node('table', { class: 'data-table pair-table' },
     node('caption', { class: 'sr' }, `Round ${data.round} pairings and results`),
     node('thead', {}, node('tr', {}, ...['Board', 'White', 'Result', 'Black'].map((h) => node('th', { scope: 'col' }, h)))),
     node('tbody', {}, ...boards.map((b) => node('tr', {},
@@ -128,7 +128,7 @@ function renderRanking(q) {
   const ptsIdx = cols.find(isPts);
   const extra = cols.filter((i) => i !== rkIdx && i !== ptsIdx && i !== data.nameCol);
 
-  const cards = node('ul', { class: 'cards', 'aria-label': `Ranking after round ${data.round}` });
+  const cards = node('ul', { class: 'cards rank-cards', 'aria-label': `Ranking after round ${data.round}` });
   for (const r of rows) {
     cards.append(node('li', { class: 'card rank-card' },
       node('div', { class: 'head' },
@@ -136,7 +136,7 @@ function renderRanking(q) {
         ptsIdx === undefined ? '' : node('span', { class: 'pts' }, node('span', { class: 'sr' }, 'Points '), r[ptsIdx])),
       extra.length ? node('dl', {}, ...extra.flatMap((i) => [node('dt', {}, label(i)), node('dd', {}, r[i] || '—')])) : ''));
   }
-  const table = node('div', { class: 'rank-table-wrap' }, node('table', { class: 'board-table' },
+  const table = node('div', { class: 'rank-table-wrap' }, node('table', { class: 'data-table' },
     node('caption', { class: 'sr' }, `Ranking after round ${data.round}`),
     node('thead', {}, node('tr', {}, ...cols.map((i) => node('th', { scope: 'col', class: i === data.nameCol ? '' : 'n' }, label(i))))),
     node('tbody', {}, ...rows.map((r) => node('tr', {}, ...cols.map((i) => (i === data.nameCol

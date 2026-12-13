@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content="Chess-Results board pairings and recorded results, round by round." />
   <title>Chess Pairings &amp; Results</title>
+  <!--CSP-->
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%99%9E%3C/text%3E%3C/svg%3E" />
   <script type="module" src="/src/main.js"></script>
 </head>
@@ -12,6 +13,7 @@
   <a class="skip" href="#results">Skip to pairings</a>
   <header class="site">
     <h1>Chess Pairings &amp; Results</h1>
+    <p class="sub">Board pairings and recorded results from Chess-Results</p>
   </header>
 
   <main>
@@ -29,7 +31,7 @@
 
     <section id="view" hidden aria-labelledby="t-name">
       <h2 id="t-name"></h2>
-      <div class="view-tabs" role="group" aria-label="Page">
+      <div class="segmented view-tabs" role="group" aria-label="Page">
         <button type="button" id="tab-pairings" data-view="pairings">Pairings</button>
         <button type="button" id="tab-ranking" data-view="ranking">Ranking</button>
       </div>
@@ -39,15 +41,15 @@
           <select id="sibling-select"></select>
         </div>
         <div class="round-nav">
-          <button type="button" id="prev" aria-label="Previous round">‹</button>
+          <button type="button" id="prev" class="icon-btn" aria-label="Previous round"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='m15 18-6-6 6-6'/></svg></button>
           <label for="round-select" class="sr">Round</label>
           <select id="round-select"></select>
-          <button type="button" id="next" aria-label="Next round">›</button>
+          <button type="button" id="next" class="icon-btn" aria-label="Next round"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='m9 18 6-6-6-6'/></svg></button>
         </div>
         <div class="actions">
-          <button type="button" id="refresh">Refresh Results</button>
-          <button type="button" id="copy">Copy Link</button>
-          <a id="source-link" href="#" target="_blank" rel="noopener noreferrer">Open on Chess-Results<span class="sr"> (opens in a new tab)</span></a>
+          <button type="button" id="refresh" class="secondary"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M20 12a8 8 0 1 1-2.34-5.66'/><path d='M20 4v5h-5'/></svg><span>Refresh Results</span></button>
+          <button type="button" id="copy" class="secondary"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x='9' y='9' width='11' height='11' rx='2'/><path d='M5 15V6a2 2 0 0 1 2-2h9'/></svg><span>Copy Link</span></button>
+          <a id="source-link" class="secondary" href="#" target="_blank" rel="noopener noreferrer"><span>Open on Chess-Results<span class="sr"> (opens in a new tab)</span></span><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M14 4h6v6'/><path d='M20 4 10 14'/><path d='M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4'/></svg></a>
         </div>
       </div>
       <p id="copy-status" class="hint" role="status"></p>
@@ -58,7 +60,7 @@
         <label for="filter">Filter players (kept when you change round or page)</label>
         <div class="row">
           <input id="filter" type="search" autocomplete="off" placeholder="Player name" />
-          <button type="button" id="clear-filter" hidden>Clear</button>
+          <button type="button" id="clear-filter" class="secondary" hidden><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M18 6 6 18'/><path d='m6 6 12 12'/></svg><span>Clear</span></button>
         </div>
       </div>
       <p id="status" class="status" role="status"></p>

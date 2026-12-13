@@ -20,6 +20,19 @@ Chess-Results sends **no CORS headers** (verified with `curl -H Origin:` and a r
 
 Parser notes (observed on the live page): tournament name = first `<h2>`; rounds come from the "Board Pairings" row (`Rd.N`, total as `Rd.2/6`), only rounds listed there are offered; columns are found by header (`Bo.`, `White`, `Result`, `Black`); the source emits malformed cells (`<td & colsp …>`), so cells are split tolerantly. Results are shown exactly as reported: `+ - -` / `- - +` / `- - -` are forfeits (the last is a double forfeit), a `bye` opponent is a bye, and **pending means only** "pairing present, result cell empty". Layouts without White/Black/Result headers (e.g. team events) are reported as unsupported.
 
+## Design
+
+- Components follow [shadcn/ui](https://ui.shadcn.com) (neutral theme tokens; Button, Card, Tabs, Input/Select, Badge, Alert, Table), re-implemented in plain CSS in `src/style.css`. No React, Tailwind or Radix. The one change from shadcn's tokens is a slightly darker light-mode `--muted-foreground`, so muted text meets WCAG AA.
+- Visual rules from OpenAI's [UI guidelines](https://developers.openai.com/plugins/concepts/ui-guidelines) that apply to a standalone page:
+  - System font stack.
+  - One primary action.
+  - Colour only on small badges.
+  - Outlined monochrome icons.
+  - No nested scrolling: cards on phones, tables on wide screens.
+  - WCAG AA contrast.
+  - No horizontal scroll at 320 px, even at 200% text size.
+- The production build adds a Content-Security-Policy `<meta>` whose `connect-src` is only the Worker origin (`vite.config.js`).
+
 ## Local setup
 
 ```bash
