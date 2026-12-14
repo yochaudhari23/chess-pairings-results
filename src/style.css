@@ -391,3 +391,26 @@ header.site::after {
 @media (max-width: 719.98px) { h1 { white-space: nowrap; } }
 
 .pts-tag { display: inline-block; margin-left: .125rem; padding: 0 .375rem; border-radius: 999px; background: var(--secondary); color: var(--secondary-foreground); border: 1px solid var(--border); font-size: .75rem; font-weight: 500; line-height: 1.4; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.meta { white-space: nowrap; display: inline-flex; gap: .375rem; align-items: baseline; }
+.meta .pts-tag { margin-left: 0; }
+
+/* Phones: denser pairing cards (more boards per screen) and one-row controls on profile / compare pages */
+@media (max-width: 719.98px) {
+  .pair-cards, .rank-cards { gap: .5rem; }
+  .pair-cards .card { padding: .625rem .75rem; font-size: .875rem; }
+  .pair-cards .card .bo { font-size: .6875rem; }
+  .pair-cards .card dl { margin: .25rem 0; grid-template-columns: 2.75rem minmax(0, 1fr); gap: .125rem .5rem; }
+  .pair-cards .card dt { font-size: .8125rem; }
+  .pair-cards .rtg, .pair-cards .pts-tag { font-size: .75rem; }
+  .pair-cards .pts-tag { padding: 0 .3rem; }
+  .pair-cards .res { margin-top: .375rem; padding-top: .375rem; gap: .375rem; }
+  .pair-cards .score { font-size: 1rem; }
+  .pair-cards .note { font-size: .8125rem; }
+  .pair-cards .res .cmp-link { width: 2.25rem; min-width: 2.25rem; min-height: 2.25rem; }
+  .rank-cards .card { padding: .625rem .75rem; font-size: .875rem; }
+  .controls:has(#round-nav[hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
+  .controls:has(#round-nav[hidden]) .ctl-row { display: contents; }
+  #back-to-list { flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
+}
+@media (max-width: 479.98px) { #back-label .more { display: none; } }

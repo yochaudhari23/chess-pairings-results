@@ -118,8 +118,11 @@ function playerName(name, info, { rating = true, points = false } = {}) {
   } else {
     kids.push(label);
   }
-  if (rating && info?.rating) kids.push(' ', node('span', { class: 'rtg' }, node('span', { class: 'sr' }, 'rating '), info.rating));
-  if (points && info?.points != null) kids.push(' ', node('span', { class: 'pts-tag' }, node('span', { class: 'sr' }, 'points before this round '), `${info.points} pts`));
+  // Rating and points stay together on one line (they wrap as a unit, never one under the other).
+  const meta = [];
+  if (rating && info?.rating) meta.push(node('span', { class: 'rtg' }, node('span', { class: 'sr' }, 'rating '), info.rating));
+  if (points && info?.points != null) meta.push(node('span', { class: 'pts-tag' }, node('span', { class: 'sr' }, 'points before this round '), `${info.points} pts`));
+  if (meta.length) kids.push(' ', node('span', { class: 'meta' }, ...meta));
   return node('span', { class: 'pname' }, ...kids);
 }
 
@@ -652,7 +655,7 @@ function updateChrome(id, round, view, player, compare) {
   // On a profile or comparison the round and tournament pickers don't apply; offer a way back instead.
   el.roundNav.hidden = sub;
   el.back.hidden = !sub;
-  el.backLabel.textContent = `Back to ${view === 'ranking' ? 'ranking after' : 'round'} ${round}`;
+  el.backLabel.replaceChildren('Back', node('span', { class: 'more' }, ` to ${view === 'ranking' ? 'ranking after' : 'round'} ${round}`));
   if (sub) el.sibWrap.hidden = true;
 }
 
