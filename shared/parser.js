@@ -169,7 +169,9 @@ export function parsePairingsPage(html, round) {
   // Unlabelled column right before a name holds the title (FM, WIM…); the first "Rtg" after a name is its rating.
   const titleIdx = (i) => (i > 0 && headers[i - 1] === '' ? i - 1 : -1);
   const rtgAfter = (i) => headers.findIndex((h, j) => j > i && h === 'rtg');
-  const col = { wTitle: titleIdx(idx.white), bTitle: titleIdx(idx.black), wRtg: rtgAfter(idx.white), bRtg: rtgAfter(idx.black) };
+  const ptsAfter = (i, limit) => { const j = headers.findIndex((h, k) => k > i && /^pts\.?$/.test(h)); return j >= 0 && j < limit ? j : -1; };
+  const col = { wTitle: titleIdx(idx.white), bTitle: titleIdx(idx.black), wRtg: rtgAfter(idx.white), bRtg: rtgAfter(idx.black),
+    wPts: ptsAfter(idx.white, idx.result), bPts: ptsAfter(idx.result, idx.black) };
   if (col.wRtg > idx.black) col.wRtg = -1;
   const boards = [];
   for (const row of rows.slice(1)) {
@@ -179,15 +181,17 @@ export function parsePairingsPage(html, round) {
     const white = c[idx.white];
     const black = c[idx.black];
     const result = c[idx.result];
-    const side = (nameI, titleI, rtgI) => ({
+    const side = (nameI, titleI, rtgI, ptsI) => ({
       snr: snrOf(raw[nameI]),
       title: titleI >= 0 && c[titleI] ? c[titleI] : null,
       rating: rtgI >= 0 ? ratingOrNull(c[rtgI]) : null,
+      // Points before this round, as the source lists them (kept as text, e.g. "1,5").
+      points: ptsI >= 0 && c[ptsI] !== '' ? c[ptsI] : null,
     });
     boards.push({
       board: c[idx.board], white, black, result, ...classifyResult(result, white, black),
-      whiteInfo: side(idx.white, col.wTitle, col.wRtg),
-      blackInfo: side(idx.black, col.bTitle, col.bRtg),
+      whiteInfo: side(idx.white, col.wTitle, col.wRtg, col.wPts),
+      blackInfo: side(idx.black, col.bTitle, col.bRtg, col.bPts),
     });
   }
   if (boards.length === 0) {

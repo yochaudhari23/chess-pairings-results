@@ -389,3 +389,5 @@ header.site::after {
 }
 @media (max-width: 479.98px) { header.site .sub { display: none; } .brand { align-items: center; } }
 @media (max-width: 719.98px) { h1 { white-space: nowrap; } }
+
+.pts-tag { display: inline-block; margin-left: .125rem; padding: 0 .375rem; border-radius: 999px; background: var(--secondary); color: var(--secondary-foreground); border: 1px solid var(--border); font-size: .75rem; font-weight: 500; line-height: 1.4; font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -18,8 +18,8 @@ test('round 1: name, rounds, completed games, forfeits, bye', () => {
   assert.deepEqual(r.boards[0], {
     board: '1', white: 'Player 01', black: 'Player 02', result: '0 - 1',
     kind: 'played', outcome: 'black', note: 'Black won',
-    whiteInfo: { snr: 24, title: null, rating: null },
-    blackInfo: { snr: 1, title: null, rating: '1404' },
+    whiteInfo: { snr: 24, title: null, rating: null, points: '0' },
+    blackInfo: { snr: 1, title: null, rating: '1404', points: '0' },
   });
   const byResult = (res) => r.boards.find((b) => b.result === res);
   assert.equal(byResult('1 - 0').outcome, 'white');
@@ -129,12 +129,18 @@ const failP = (html, snr) => { try { parsePlayerPage(html, snr); } catch (e) { r
 
 test('pairings carry player numbers, titles and ratings (0 = unrated → null)', () => {
   const [b] = parsePairingsPage(fx('pairings-titles-ratings'), 1).boards;
-  assert.deepEqual(b.whiteInfo, { snr: 31, title: null, rating: '1500' });
-  assert.deepEqual(b.blackInfo, { snr: 1, title: 'FM', rating: '2064' });
+  assert.deepEqual(b.whiteInfo, { snr: 31, title: null, rating: '1500', points: '0' });
+  assert.deepEqual(b.blackInfo, { snr: 1, title: 'FM', rating: '2064', points: '0' });
   const u7 = parsePairingsPage(fx('round1-completed-forfeit-bye'), 1).boards;
   assert.equal(u7[0].whiteInfo.rating, null); // listed as 0
   assert.equal(u7[0].blackInfo.rating, '1404');
   assert.equal(u7[23].blackInfo.snr, null); // bye has no player link
+});
+
+test('pairings carry each side\'s points before the round', () => {
+  const r2 = parsePairingsPage(fx('round2-pending'), 2).boards;
+  assert.ok(r2.every((b) => b.whiteInfo.points !== null));
+  assert.ok(r2.some((b) => Number(String(b.whiteInfo.points).replace(',', '.')) > 0), 'some player already has points in round 2');
 });
 
 test('ranking rows carry player numbers', () => {

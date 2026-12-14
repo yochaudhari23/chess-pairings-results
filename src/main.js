@@ -109,7 +109,7 @@ const resultText = (b) => (b.kind === 'pending' ? 'Not yet recorded' : b.result 
 const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 /** Player name as a link to their profile (when the source links it), with title and rating if available. */
-function playerName(name, info, { rating = true } = {}) {
+function playerName(name, info, { rating = true, points = false } = {}) {
   const label = displayName(name);
   const kids = [];
   if (info?.title) kids.push(node('abbr', { class: 'title', title: 'Title' }, info.title), ' ');
@@ -119,6 +119,7 @@ function playerName(name, info, { rating = true } = {}) {
     kids.push(label);
   }
   if (rating && info?.rating) kids.push(' ', node('span', { class: 'rtg' }, node('span', { class: 'sr' }, 'rating '), info.rating));
+  if (points && info?.points != null) kids.push(' ', node('span', { class: 'pts-tag' }, node('span', { class: 'sr' }, 'points before this round '), `${info.points} pts`));
   return node('span', { class: 'pname' }, ...kids);
 }
 
@@ -151,7 +152,7 @@ function renderPairings(q) {
   const boards = q ? data.boards.filter((b) => norm(`${b.white} ${b.black}`).includes(q)) : data.boards;
   const total = data.boards.length;
   setStatus(
-    q ? `Showing ${boards.length} of ${total} boards for “${filterValue()}”.` : `Round ${data.round}: ${total} board${total === 1 ? '' : 's'}.`,
+    (q ? `Showing ${boards.length} of ${total} boards for “${filterValue()}”.` : `Round ${data.round}: ${total} board${total === 1 ? '' : 's'}.`) + ' “pts” is each player’s total before this round.',
     boards.length || !q ? '' : 'warn',
   );
   if (!boards.length) return;
@@ -161,8 +162,8 @@ function renderPairings(q) {
     cards.append(node('li', { class: 'card' },
       node('div', { class: 'bo' }, `Board ${b.board}`),
       node('dl', {},
-        node('dt', {}, 'White'), node('dd', {}, playerName(b.white, b.whiteInfo)),
-        node('dt', {}, 'Black'), node('dd', {}, playerName(b.black, b.blackInfo))),
+        node('dt', {}, 'White'), node('dd', {}, playerName(b.white, b.whiteInfo, { points: true })),
+        node('dt', {}, 'Black'), node('dd', {}, playerName(b.black, b.blackInfo, { points: true }))),
       node('div', { class: 'res' }, ...resultBlock(b), compareLink(b))));
   }
   const table = node('table', { class: 'data-table pair-table' },
@@ -171,9 +172,9 @@ function renderPairings(q) {
       node('th', { scope: 'col', class: 'c' }, node('span', { class: 'sr' }, 'Head-to-head')))),
     node('tbody', {}, ...boards.map((b) => node('tr', {},
       node('th', { scope: 'row' }, b.board),
-      node('td', {}, playerName(b.white, b.whiteInfo)),
+      node('td', {}, playerName(b.white, b.whiteInfo, { points: true })),
       node('td', { class: 'r' }, ...resultBlock(b)),
-      node('td', {}, playerName(b.black, b.blackInfo)),
+      node('td', {}, playerName(b.black, b.blackInfo, { points: true })),
       node('td', { class: 'c' }, compareLink(b))))));
   el.list.append(cards, table);
 }
