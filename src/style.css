@@ -38,9 +38,9 @@
 /* Dark palette: explicit choice wins; otherwise follow the system setting */
 :root[data-theme="dark"] {
   color-scheme: dark;
-    --background: oklch(0.145 0 0);
+    --background: #2a2825;
     --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
+    --card: #22201e;
     --card-foreground: oklch(0.985 0 0);
     --primary: oklch(0.922 0 0);
     --primary-foreground: oklch(0.205 0 0);
@@ -62,9 +62,9 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
-    --background: oklch(0.145 0 0);
+    --background: #2a2825;
     --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
+    --card: #22201e;
     --card-foreground: oklch(0.985 0 0);
     --primary: oklch(0.922 0 0);
     --primary-foreground: oklch(0.205 0 0);
@@ -326,19 +326,20 @@ abbr.title {
 
 /* Chess Knight branding and board backdrop */
 body { position: relative; min-height: 100vh; }
-/* Faint chessboard that fades out down the page */
+/* Tilted chessboard backdrop behind the whole page */
 body::before {
-  content: ""; position: absolute; inset: 0 0 auto 0; height: 26rem; z-index: -1; pointer-events: none;
-  background: repeating-conic-gradient(var(--foreground) 0 25%, transparent 0 50%) 0 0 / 5rem 5rem;
-  opacity: .045;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 100%); mask-image: linear-gradient(to bottom, #000 0%, transparent 100%);
+  content: ""; position: fixed; inset: -60%; z-index: -1; pointer-events: none;
+  background: repeating-conic-gradient(var(--sq-a) 0 25%, var(--sq-b) 0 50%) 0 0 / 9rem 9rem;
+  transform: rotate(-30deg) skewX(30deg);
+  -webkit-mask-image: radial-gradient(closest-side, #000 25%, transparent 100%); mask-image: radial-gradient(closest-side, #000 25%, transparent 100%);
 }
+:root { --sq-a: rgb(0 0 0 / .045); --sq-b: transparent; }
+:root[data-theme="dark"] { --sq-a: #262422; --sq-b: #302e2b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) { --sq-a: #262422; --sq-b: #302e2b; } }
 header.site { position: relative; padding-block: 1.75rem 1rem; }
 .brand { display: flex; align-items: center; gap: .75rem; position: relative; z-index: 1; }
-.logo { flex: none; width: 2.75rem; height: 2.75rem; padding: .375rem; border-radius: var(--radius-lg); background: var(--primary); color: var(--primary-foreground); box-shadow: var(--shadow-sm); }
-.logo circle { fill: var(--primary); }
-.watermark { position: absolute; right: .5rem; top: .25rem; width: 7.5rem; height: 7.5rem; color: var(--foreground); opacity: .05; transform: scaleX(-1); pointer-events: none; }
-.watermark circle { fill: var(--background); }
+.logo { flex: none; width: 2.75rem; height: 2.75rem; padding: .3rem; border-radius: var(--radius-lg); background: #2b2926; box-shadow: var(--shadow-sm); object-fit: contain; }
+.watermark { position: absolute; right: .5rem; top: .25rem; width: 7.5rem; height: 7.5rem; background: var(--foreground); opacity: .06; pointer-events: none; -webkit-mask: url(./icons/knight.png) center / contain no-repeat; mask: url(./icons/knight.png) center / contain no-repeat; }
 h1 { font-size: 1.625rem; }
 #change-tournament, #theme-toggle { flex: none; }
 .hdr-actions { margin-left: auto; display: flex; gap: .5rem; position: relative; z-index: 1; }
