@@ -460,15 +460,51 @@ export function nameSearchFields(name) {
 }
 
 /**
+ * Order-free key: the cleaned words of the name, sorted. "Deven Yogesh Chaudhari" and
+ * "Chaudhari, Deven Yogesh" give the same key, so either spelling order matches the other.
+ */
+export function nameKey(name) {
+  return normalizePlayerName(name).split(' ').filter(Boolean).sort().join(' ');
+}
+
+/**
+ * Searches to run so that every way Chess-Results may have stored one name is found. The source filters
+ * on a surname prefix, and an entry typed without a comma has its whole name in the surname field:
+ *   "Chaudhari, Deven Yogesh"  (surname | first names)
+ *   "Deven Yogesh Chaudhari"   (all words as the surname, first-name order)
+ *   "Chaudhari Deven Yogesh"   (all words as the surname, surname first)
+ * Duplicates are dropped; at most 3 searches.
+ */
+export function nameSearchVariants(name) {
+  const words = normalizePlayerName(name).length ? cleanPlayerName(name).split(' ') : [];
+  if (!words.length) return [];
+  const { last, first } = nameSearchFields(name);
+  const hasComma = String(name ?? '').indexOf(',') >= 0 && first;
+  const lastWords = hasComma ? cleanPlayerName(last).split(' ') : [words.at(-1)];
+  const firstWords = hasComma ? cleanPlayerName(first).split(' ') : words.slice(0, -1);
+  const out = [];
+  const add = (l, f = '') => {
+    const v = { last: l.slice(0, 30), first: f.slice(0, 30) };
+    if (v.last && !out.some((o) => o.last.toLowerCase() === v.last.toLowerCase() && o.first.toLowerCase() === v.first.toLowerCase())) out.push(v);
+  };
+  add(lastWords.join(' '), firstWords.join(' '));
+  if (words.length > 1) {
+    add([...firstWords, ...lastWords].join(' '));
+    add([...lastWords, ...firstWords].join(' '));
+  }
+  return out;
+}
+
+/**
  * Keep the rows that belong to this player and turn them into a tournament list, newest first.
  * FIDE ID: exact. Name only: exact normalised name and (when known) same federation.
  */
 export function selectPlayerTournaments(rows, player) {
   const byFide = !!player.fideId;
-  const want = normalizePlayerName(player.name);
+  const want = nameKey(player.name);
   const keep = rows.filter((r) => (byFide
     ? r.fideId === player.fideId
-    : normalizePlayerName(r.name) === want && (!player.federation || !r.federation || r.federation === player.federation)));
+    : nameKey(r.name) === want && (!player.federation || !r.federation || r.federation === player.federation)));
   const seen = new Set();
   const list = [];
   for (const r of keep) {

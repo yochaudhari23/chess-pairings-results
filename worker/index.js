@@ -9,7 +9,7 @@ import { normalizeTournamentId, parseRound, parsePlayerNo } from '../shared/ids.
 import { buildSourceUrl, buildPlayerUrl, PLAYER_SEARCH_URL } from '../shared/source.js';
 import {
   parsePairingsPage, parseRankingPage, parsePlayerPage, parseSearchForm, parsePlayerSearch,
-  selectPlayerTournaments, nameSearchFields, normalizePlayerName, PairingsError,
+  selectPlayerTournaments, nameSearchVariants, nameKey, PairingsError,
 } from '../shared/parser.js';
 
 const UPSTREAM_TIMEOUT_MS = 8000;
@@ -142,31 +142,38 @@ async function playerTournaments(id, n) {
   if (p.status !== 200) return { ...p, ttl: Math.min(p.ttl, ERR_TTL_MS) };
   const player = p.body.player;
   // Cache by search terms, so the same player opened from different tournaments costs one search.
-  const terms = player.fideId ? `fide:${player.fideId}` : `name:${normalizePlayerName(player.name)}|${player.federation ?? ''}`;
+  const terms = player.fideId ? `fide:${player.fideId}` : `name:${nameKey(player.name)}|${player.federation ?? ''}`;
   const r = await cached(`search:${terms}`, async () => {
     try {
-      const fields = Object.fromEntries(SEARCH_TEXT_FIELDS.map((k) => [k, '']));
-      if (player.fideId) {
-        fields.txt_fideID = player.fideId;
-      } else {
-        const { last, first } = nameSearchFields(player.name);
-        if (!last) throw new PairingsError('player_not_found', 'This player has no name to search for.');
-        fields.txt_nachname = last;
-        fields.txt_vorname = first;
-        if (/^[A-Z]{3}$/.test(player.federation ?? '')) fields.txt_FED = player.federation;
+      const variants = player.fideId ? [null] : nameSearchVariants(player.name);
+      if (!variants.length) throw new PairingsError('player_not_found', 'This player has no name to search for.');
+      // One search per way the name may be stored (see nameSearchVariants); rows are merged.
+      const rows = [];
+      let capped = false;
+      for (const v of variants) {
+        const fields = Object.fromEntries(SEARCH_TEXT_FIELDS.map((k) => [k, '']));
+        if (player.fideId) {
+          fields.txt_fideID = player.fideId;
+        } else {
+          fields.txt_nachname = v.last;
+          fields.txt_vorname = v.first;
+          if (/^[A-Z]{3}$/.test(player.federation ?? '')) fields.txt_FED = player.federation;
+        }
+        const form = await fetchUpstream(PLAYER_SEARCH_URL);
+        const body = new URLSearchParams(parseSearchForm(form.html));
+        for (const [k, val] of Object.entries(fields)) body.set(`ctl00$P1$${k}`, val);
+        body.set('ctl00$P1$combo_Sort', player.fideId ? '2' : '0');
+        body.set('ctl00$P1$combo_anzahl_zeilen', SEARCH_MAX_ROWS);
+        body.set('ctl00$P1$cb_suchen', 'Search');
+        const result = await fetchUpstream(PLAYER_SEARCH_URL, {
+          method: 'POST',
+          body: body.toString(),
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: PLAYER_SEARCH_URL, ...(form.cookies ? { Cookie: form.cookies } : {}) },
+        });
+        const parsed = parsePlayerSearch(result.html);
+        rows.push(...parsed.rows);
+        if (parsed.rows.length >= SEARCH_ROW_CAP || (parsed.found ?? 0) > parsed.rows.length) capped = true;
       }
-      const form = await fetchUpstream(PLAYER_SEARCH_URL);
-      const body = new URLSearchParams(parseSearchForm(form.html));
-      for (const [k, v] of Object.entries(fields)) body.set(`ctl00$P1$${k}`, v);
-      body.set('ctl00$P1$combo_Sort', player.fideId ? '2' : '0');
-      body.set('ctl00$P1$combo_anzahl_zeilen', SEARCH_MAX_ROWS);
-      body.set('ctl00$P1$cb_suchen', 'Search');
-      const result = await fetchUpstream(PLAYER_SEARCH_URL, {
-        method: 'POST',
-        body: body.toString(),
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: PLAYER_SEARCH_URL, ...(form.cookies ? { Cookie: form.cookies } : {}) },
-      });
-      const { found, rows } = parsePlayerSearch(result.html);
       const { matchedBy, tournaments } = selectPlayerTournaments(rows, player);
       return {
         status: 200,
@@ -174,7 +181,7 @@ async function playerTournaments(id, n) {
         body: {
           player: { name: player.name, fideId: player.fideId, federation: player.federation },
           matchedBy,
-          truncated: rows.length >= SEARCH_ROW_CAP || (found ?? 0) > rows.length,
+          truncated: capped,
           tournaments,
           retrievedAt: new Date().toISOString(),
         },

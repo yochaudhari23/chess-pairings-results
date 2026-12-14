@@ -308,7 +308,7 @@ function renderPlayerTournaments() {
   const list = d.tournaments;
   const how = d.matchedBy === 'fide'
     ? node('p', { class: 'note' }, `${list.length} tournament${list.length === 1 ? '' : 's'} found by FIDE ID ${d.player.fideId} in the Chess-Results player database, newest first. Chess-Results shortens tournament names in this list.`)
-    : node('p', { class: 'note' }, `${list.length} tournament${list.length === 1 ? '' : 's'} found by the exact name “${d.player.name}”${d.player.federation ? ` (${d.player.federation})` : ''}, newest first. This player has no FIDE ID, so the list can include a different player with the same name and misses tournaments where the name was spelled differently. Chess-Results shortens tournament names in this list.`);
+    : node('p', { class: 'note' }, `${list.length} tournament${list.length === 1 ? '' : 's'} found by name “${d.player.name.replace(/,\s*$/, '')}”${d.player.federation ? ` (${d.player.federation})` : ''}, newest first. This player has no FIDE ID, so tournaments are matched on the words of the name in any order (“First Last” and “Last, First” count as the same), ignoring punctuation and capitals. ${list.filter((t) => !sameName(t.playedAs, d.player.name)).length ? 'Entries typed differently are marked “Listed as”. ' : ''}A different person with the same name can be included, and tournaments where a name was spelled differently are missed. Chess-Results shortens tournament names in this list.`);
   const kids = [how];
   if (d.truncated) kids.push(node('p', { class: 'status warn' }, 'Chess-Results returned its maximum number of rows, so older tournaments may be missing. Use the player search below to see more.'));
   if (!list.length) {

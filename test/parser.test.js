@@ -205,7 +205,7 @@ test('snrOf / classifyPlayerResult', () => {
   assert.equal(classifyPlayerResult('', 'A').kind, 'pending');
 });
 
-import { parseSearchForm, parsePlayerSearch, selectPlayerTournaments, normalizePlayerName, nameSearchFields } from '../shared/parser.js';
+import { parseSearchForm, parsePlayerSearch, selectPlayerTournaments, normalizePlayerName, nameSearchFields, nameKey, nameSearchVariants } from '../shared/parser.js';
 
 test('search form: hidden ASP.NET state is extracted', () => {
   const f = parseSearchForm(fx('search-form'));
@@ -267,4 +267,24 @@ test('names: punctuation is dropped, inner spaces kept, only the ends trimmed', 
 test('player search: empty or unrecognised result', () => {
   assert.deepEqual(parsePlayerSearch('<h2>Player-Database of Chess-Results</h2> With this selection 0 players were found.'), { found: 0, rows: [] });
   assert.throws(() => parsePlayerSearch('<html>maintenance</html>'), PairingsError);
+});
+
+test('name order: the same person under "First Last" and "Last, First" is one key', () => {
+  assert.equal(nameKey('Deven Yogesh Chaudhari,'), nameKey('Chaudhari, Deven Yogesh'));
+  assert.notEqual(nameKey('Deven Yogesh Chaudhari'), nameKey('Deven Chaudhari'));
+  assert.deepEqual(nameSearchVariants('Chaudhari, Deven Yogesh'), [
+    { last: 'Chaudhari', first: 'Deven Yogesh' }, { last: 'Deven Yogesh Chaudhari', first: '' }, { last: 'Chaudhari Deven Yogesh', first: '' }]);
+  assert.deepEqual(nameSearchVariants('Deven Yogesh Chaudhari,'), [
+    { last: 'Chaudhari', first: 'Deven Yogesh' }, { last: 'Deven Yogesh Chaudhari', first: '' }, { last: 'Chaudhari Deven Yogesh', first: '' }]);
+  assert.deepEqual(nameSearchVariants('Madonna'), [{ last: 'Madonna', first: '' }]);
+  assert.deepEqual(nameSearchVariants(' , '), []);
+});
+
+test('tournaments are listed whichever order the name was typed in', () => {
+  const row = (name, id, snr) => ({ name, fideId: null, federation: 'IND', tournament: { id, name: id }, endDate: '2026-01-01', snr, rank: '1', rounds: 5, players: 20 });
+  const rows = [row('Deven Yogesh Chaudhari,', 'tnr1', 22), row('Chaudhari, Deven Yogesh', 'tnr2', 13), row('Chaudhari, Deven Yogesh', 'tnr2', 13), row('Chaudhari, Deven Kumar', 'tnr3', 4), row('Deven Yogesh Chaudhari', 'tnr4', 9)];
+  for (const name of ['Deven Yogesh Chaudhari', 'Chaudhari, Deven Yogesh']) {
+    const r = selectPlayerTournaments(rows, { name, fideId: null, federation: 'IND' });
+    assert.deepEqual(r.tournaments.map((t) => t.id).sort(), ['tnr1', 'tnr2', 'tnr4'], name);
+  }
 });
