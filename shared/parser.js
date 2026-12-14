@@ -519,3 +519,70 @@ export function selectPlayerTournaments(rows, player) {
   list.sort((a, b) => String(b.endDate ?? '').localeCompare(String(a.endDate ?? '')));
   return { matchedBy: byFide ? 'fide' : 'name', tournaments: list };
 }
+
+// ---------- tournament details (art=4&turdet=YES) ----------
+
+/** http(s) links only, resolved against the source host; anything else (javascript:, data:…) becomes null. */
+export function safeLink(href) {
+  try {
+    const u = new URL(decodeEntities(String(href ?? '').trim()), 'https://s2.chess-results.com/x.aspx');
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function linksIn(html) {
+  const out = [];
+  for (const m of String(html).matchAll(/<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>([\s\S]*?)<\/a>/gi)) {
+    const href = safeLink(m[1] ?? m[2]);
+    const label = text(m[3]);
+    if (href && label) out.push({ text: label, href });
+  }
+  return out;
+}
+
+/**
+ * @returns {{tournament:{name:string,totalRounds:number|null}, rounds:number[], siblings, announcement:string|null,
+ *            info:{label:string,value:string,links:{text:string,href:string}[]}[],
+ *            linkGroups:{label:string,items:{text:string,href:string}[]}[], sourceNote:string|null}}
+ */
+export function parseDetailsPage(html) {
+  const name = extractName(html);
+  const { rounds, totalRounds } = extractRounds(html);
+  if (!name && rounds.length === 0) throw new PairingsError('tournament_not_found', 'Tournament not found on Chess-Results.');
+  const tournament = { name: name ?? '', totalRounds };
+
+  const msg = html.match(/<h3\b[^>]*class="CRmsg"[^>]*>([\s\S]*?)<\/h3>/i);
+  const announcement = msg
+    ? decodeEntities(msg[1].replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '')).replace(/[ \t\u00a0]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim() || null
+    : null;
+
+  // First two-column table after the title heading: organiser, federation, director, time control, dates…
+  const h2 = html.search(/<h2\b[^>]*>(?![^<]*Pairings)/i);
+  const scope = h2 >= 0 ? html.slice(h2) : html;
+  const infoTable = scope.match(/<table\b[^>]*cellspacing="1"[^>]*>([\s\S]*?)<\/table>/i);
+  const info = [];
+  for (const m of (infoTable ? infoTable[1] : '').matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const raw = rawCellsOf(m[1]);
+    if (raw.length < 2) continue;
+    const label = text(raw[0]);
+    const value = text(raw[1]);
+    if (label && (value || linksIn(raw[1]).length)) info.push({ label, value, links: linksIn(raw[1]) });
+  }
+  if (!info.length) throw new PairingsError('unsupported_format', 'The tournament details table was not recognised.', { tournament });
+
+  // Rows of the navigation table that carry the organiser's links and uploaded files.
+  const linkGroups = [];
+  for (const m of scope.matchAll(/<tr\b[^>]*>\s*<td\b[^>]*class="[^"]*CRnowrap[^"]*"[^>]*>([\s\S]*?)<\/td>([\s\S]*?)<\/tr>/gi)) {
+    const label = text(m[1]);
+    if (!/^(links|download files?|files?)$/i.test(label)) continue;
+    const items = linksIn(m[2]);
+    if (items.length) linkGroups.push({ label, items });
+  }
+  const upd = html.match(/Last update\s+([^<,]+?)(?:,|<)/i);
+  return {
+    tournament, rounds, siblings: extractSiblings(html), announcement, info, linkGroups,
+    sourceNote: upd ? `Chess-Results page reports: last update ${upd[1].trim()}` : null,
+  };
+}

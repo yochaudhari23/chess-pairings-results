@@ -6,9 +6,9 @@
 // Accepts ONLY a validated tournament ID + round/player number and builds every upstream URL itself
 // (fixed approved host); never forwards arbitrary URLs or client-supplied search terms.
 import { normalizeTournamentId, parseRound, parsePlayerNo } from '../shared/ids.js';
-import { buildSourceUrl, buildPlayerUrl, PLAYER_SEARCH_URL } from '../shared/source.js';
+import { buildSourceUrl, buildPlayerUrl, buildDetailsUrl, PLAYER_SEARCH_URL } from '../shared/source.js';
 import {
-  parsePairingsPage, parseRankingPage, parsePlayerPage, parseSearchForm, parsePlayerSearch,
+  parsePairingsPage, parseRankingPage, parsePlayerPage, parseDetailsPage, parseSearchForm, parsePlayerSearch,
   selectPlayerTournaments, nameSearchVariants, nameKey, PairingsError,
 } from '../shared/parser.js';
 
@@ -199,6 +199,8 @@ const ROUTES = {
   '/api/pairings': { param: 'round', fallback: '1', check: parseRound, run: pageRoute((id, n) => buildSourceUrl(id, n, 'pairings'), parsePairingsPage),
     invalid: 'Round must be a positive whole number.' },
   '/api/ranking': { param: 'round', fallback: '1', check: parseRound, run: pageRoute((id, n) => buildSourceUrl(id, n, 'ranking'), parseRankingPage),
+    invalid: 'Round must be a positive whole number.' },
+  '/api/details': { param: 'round', fallback: '1', check: parseRound, run: pageRoute((id) => buildDetailsUrl(id), parseDetailsPage),
     invalid: 'Round must be a positive whole number.' },
   '/api/player': { param: 'player', fallback: null, check: parsePlayerNo, run: playerPage,
     invalid: 'Player must be a positive whole number (the starting number).' },

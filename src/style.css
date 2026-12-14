@@ -414,3 +414,13 @@ header.site::after {
   #back-to-list { flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
 }
 @media (max-width: 479.98px) { #back-label .more { display: none; } }
+
+/* Tournament details */
+#tab-details { }
+.details-card { padding: 1rem 1.25rem; margin-bottom: 1rem; }
+.details-card h3 { margin: 0 0 .5rem; font-size: 1rem; font-weight: 600; }
+.announce { margin: 0; white-space: pre-line; font-size: .9375rem; }
+.card .facts dd a { overflow-wrap: anywhere; }
+.view-tabs.segmented { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 720px) { .view-tabs.segmented { grid-template-columns: repeat(3, 7rem); } }
+@media (max-width: 719.98px) { .controls:has(#round-nav[hidden]) .sibling { flex: 1 1 100%; } }

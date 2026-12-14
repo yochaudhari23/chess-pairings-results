@@ -28,10 +28,9 @@
       <div class="row">
         <input id="tournament-input" name="tournament" type="text" inputmode="url" autocomplete="off"
                autocapitalize="off" spellcheck="false" placeholder="tnr1550738 or a chess-results.com link"
-               aria-describedby="tournament-help tournament-error" />
+               aria-describedby="tournament-error" />
         <button type="submit" class="primary">Load</button>
       </div>
-      <p id="tournament-help" class="hint">Example: <button type="button" id="example" class="linklike">tnr1550738</button></p>
       <p id="tournament-error" class="error" role="alert" hidden></p>
     </form>
 
@@ -40,6 +39,7 @@
       <div class="segmented view-tabs" role="group" aria-label="Page">
         <button type="button" id="tab-pairings" data-view="pairings">Pairings</button>
         <button type="button" id="tab-ranking" data-view="ranking">Ranking</button>
+        <button type="button" id="tab-details" data-view="details">Details</button>
       </div>
       <div class="controls" role="group" aria-label="Tournament, round and actions">
         <button type="button" id="back-to-list" class="secondary" hidden><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='m15 18-6-6 6-6'/></svg><span id="back-label">Back</span></button>

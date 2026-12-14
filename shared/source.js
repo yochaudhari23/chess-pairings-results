@@ -15,6 +15,13 @@ export function buildSourceUrl(tournamentId, round, view = 'pairings') {
   return `${SOURCE_HOST}/${id}.aspx?lan=1&art=${art}&rd=${rd}&SNode=S0`;
 }
 
+/** Tournament details page: organiser, announcement, links and download files (art=4 with turdet=YES). */
+export function buildDetailsUrl(tournamentId) {
+  const id = normalizeTournamentId(tournamentId);
+  if (!id) throw new Error('Invalid tournament ID');
+  return `${SOURCE_HOST}/${id}.aspx?lan=1&art=4&turdet=YES&SNode=S0`;
+}
+
 /** Player info page (art=9) from an already-validated ID and starting number. */
 export function buildPlayerUrl(tournamentId, snr) {
   const id = normalizeTournamentId(tournamentId);

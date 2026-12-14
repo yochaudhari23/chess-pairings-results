@@ -1,12 +1,12 @@
 import './style.css';
 import { normalizeTournamentId, parseRound, parseTournamentInput, parsePlayerNo, parseComparePair } from '../shared/ids.js';
-import { buildSourceUrl, buildPlayerUrl, fideProfileUrl, PLAYER_SEARCH_URL } from '../shared/source.js';
+import { buildSourceUrl, buildPlayerUrl, buildDetailsUrl, fideProfileUrl, PLAYER_SEARCH_URL } from '../shared/source.js';
 import { recordFromGames, meetingsIn, headToHead, formatScore, eloExpected, sharedTournaments, sourceNumber, ratingNumber } from '../shared/compare.js';
 import { fetchData, ApiError } from './api.js';
 
 const $ = (id) => document.getElementById(id);
 const el = {
-  form: $('tournament-form'), input: $('tournament-input'), tErr: $('tournament-error'), example: $('example'),
+  form: $('tournament-form'), input: $('tournament-input'), tErr: $('tournament-error'),
   view: $('view'), name: $('t-name'), select: $('round-select'), prev: $('prev'), next: $('next'),
   sibWrap: $('sibling-wrap'), sib: $('sibling-select'), tabs: [...document.querySelectorAll('.view-tabs button')],
   refresh: $('refresh'), copy: $('copy'), copyStatus: $('copy-status'), source: $('source-link'),
@@ -37,8 +37,7 @@ function applyTheme(t, save) {
 applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark', false);
 themeBtn.addEventListener('click', () => applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true));
 
-const EXAMPLE_ID = 'tnr1550738';
-const VIEWS = ['pairings', 'ranking'];
+const VIEWS = ['pairings', 'ranking', 'details'];
 let current = { tournament: null, round: 1, view: 'pairings', player: null, compare: null };
 let data = null; // last successful payload for the current view
 let rounds = [];
@@ -70,7 +69,7 @@ function urlFor(id, round, view, q, { player = null, compare = null } = {}) {
   u.hash = '';
   u.searchParams.set('tournament', id);
   u.searchParams.set('round', String(round));
-  if (view === 'ranking') u.searchParams.set('view', 'ranking');
+  if (view !== 'pairings') u.searchParams.set('view', view);
   if (compare) u.searchParams.set('compare', `${compare.a}-${compare.b}`);
   else if (player) u.searchParams.set('player', String(player));
   if (q) u.searchParams.set('q', q);
@@ -616,6 +615,42 @@ async function checkShared(key) {
   if (ch === state) renderCompareHistory();
 }
 
+// ---------- tournament details ----------
+/** Text with http(s) addresses turned into links (nothing else is interpreted as markup). */
+function linkified(str) {
+  const out = [];
+  let last = 0;
+  for (const m of str.matchAll(/https?:\/\/[^\s<>"']+/g)) {
+    const url = m[0].replace(/[.,;:!?)\]]+$/, '');
+    out.push(str.slice(last, m.index), node('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, url));
+    last = m.index + url.length;
+  }
+  out.push(str.slice(last));
+  return out;
+}
+const extLink = (l) => node('a', { href: l.href, target: '_blank', rel: 'noopener noreferrer' }, l.text, node('span', { class: 'sr' }, ' (opens in a new tab)'));
+
+function renderDetails() {
+  const { info, announcement, linkGroups } = data;
+  setStatus('Tournament details, as published on Chess-Results.');
+  const kids = [];
+  if (announcement) {
+    kids.push(node('section', { class: 'card details-card', 'aria-labelledby': 'd-ann' },
+      node('h3', { id: 'd-ann' }, 'Announcement'), node('p', { class: 'announce' }, ...linkified(announcement))));
+  }
+  kids.push(node('section', { class: 'card profile', 'aria-labelledby': 'd-info' },
+    node('h3', { id: 'd-info' }, 'Tournament information'),
+    node('dl', { class: 'facts' }, ...info.flatMap((x) => [node('dt', {}, x.label),
+      node('dd', {}, ...(x.links.length ? x.links.flatMap((l, i) => [i ? ', ' : '', extLink(l)]) : [x.value]))]))));
+  for (const g of linkGroups) {
+    kids.push(node('section', { class: 'card links', 'aria-labelledby': `d-${g.label.replace(/\W+/g, '')}` },
+      node('h3', { id: `d-${g.label.replace(/\W+/g, '')}` }, g.label),
+      node('ul', {}, ...g.items.map((l) => node('li', {}, extLink(l)))),
+      /download/i.test(g.label) ? node('p', { class: 'note' }, 'Files are uploaded by the organiser and open from Chess-Results in a new tab.') : ''));
+  }
+  el.list.append(...kids);
+}
+
 function renderBoards() {
   el.list.replaceChildren();
   el.clearFilter.hidden = !filterValue();
@@ -623,7 +658,7 @@ function renderBoards() {
   if (current.compare) return data.a ? renderCompare() : undefined;
   if (current.player) return renderPlayer();
   const q = norm(filterValue());
-  (current.view === 'ranking' ? renderRanking : renderPairings)(q);
+  (current.view === 'ranking' ? renderRanking : current.view === 'details' ? renderDetails : renderPairings)(q);
 }
 
 function fillRounds(list, selected, missing) {
@@ -646,14 +681,16 @@ function fillSiblings(list, currentId) {
   if (sibs.some((x) => x.id === currentId)) el.sib.value = currentId;
 }
 
+const sourceHref = (id, round, view) => (view === 'details' ? buildDetailsUrl(id) : buildSourceUrl(id, round, view));
+
 function updateChrome(id, round, view, player, compare) {
   const sub = !!(player || compare);
   el.view.hidden = false;
-  el.source.href = player ? buildPlayerUrl(id, player) : buildSourceUrl(id, round, compare ? 'pairings' : view);
+  el.source.href = player ? buildPlayerUrl(id, player) : sourceHref(id, round, compare ? 'pairings' : view);
   el.copyStatus.textContent = '';
   for (const t of el.tabs) t.setAttribute('aria-pressed', String(!sub && t.dataset.view === view));
   // On a profile or comparison the round and tournament pickers don't apply; offer a way back instead.
-  el.roundNav.hidden = sub;
+  el.roundNav.hidden = sub || view === 'details';
   el.back.hidden = !sub;
   el.backLabel.replaceChildren('Back', node('span', { class: 'more' }, ` to ${view === 'ranking' ? 'ranking after' : 'round'} ${round}`));
   if (sub) el.sibWrap.hidden = true;
@@ -676,7 +713,7 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
   // Leaving a comparison stops its background checks of other tournaments.
   if (ch && ch.key !== compareKey(id, compare)) ch.ctrl?.abort();
   document.title = compare ? `Compare players ${compare.a} and ${compare.b} · ${id} · Chess Knight`
-    : player ? `Player ${player} · ${id} · Chess Knight` : `${view === 'ranking' ? 'Ranking' : 'Round'} ${round} · ${id} · Chess Knight`;
+    : player ? `Player ${player} · ${id} · Chess Knight` : `${view === 'ranking' ? 'Ranking' : view === 'details' ? 'Details' : 'Round'}${view === 'details' ? '' : ` ${round}`} · ${id} · Chess Knight`;
   el.input.value = id;
   showTournamentError('');
   updateChrome(id, round, view, player, compare);
@@ -687,7 +724,7 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
   el.retrieved.textContent = '';
   el.filterWrap.hidden = true;
   el.refresh.disabled = true;
-  setStatus(compare ? 'Loading both players…' : player ? 'Loading player…' : view === 'ranking' ? 'Loading ranking…' : 'Loading pairings…');
+  setStatus(compare ? 'Loading both players…' : player ? 'Loading player…' : view === 'ranking' ? 'Loading ranking…' : view === 'details' ? 'Loading details…' : 'Loading pairings…');
 
   try {
     const d = compare ? await fetchPair(id, compare, controller.signal) : await fetchData(player ? 'player' : view, id, player ?? round, controller.signal);
@@ -704,10 +741,10 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
       el.retrieved.textContent = `Data retrieved from Chess-Results at ${new Date(d.retrievedAt).toLocaleString()}. This is when this site fetched it, not when results were published.${d.sourceNote ? ` ${d.sourceNote}.` : ''}`;
       return;
     }
-    document.title = `${d.tournament.name || id} · ${view === 'ranking' ? 'Ranking after' : 'Round'} ${round} · Chess Knight`;
+    document.title = `${d.tournament.name || id} · ${view === 'ranking' ? `Ranking after ${round}` : view === 'details' ? 'Details' : `Round ${round}`} · Chess Knight`;
     fillRounds(d.rounds, round);
     fillSiblings(d.siblings, id);
-    el.filterWrap.hidden = false;
+    el.filterWrap.hidden = view === 'details';
     renderBoards();
     el.retrieved.textContent = `Data retrieved from Chess-Results at ${new Date(d.retrievedAt).toLocaleString()}. This is when this site fetched it, not when results were published.${d.sourceNote ? ` ${d.sourceNote}.` : ''}`;
   } catch (e) {
@@ -759,7 +796,7 @@ function route(urlMode) {
   if (!round) {
     el.view.hidden = false; el.name.textContent = id; el.list.replaceChildren(); el.filterWrap.hidden = true;
     el.input.value = id; showTournamentError('');
-    el.source.href = buildSourceUrl(id, 1, view);
+    el.source.href = sourceHref(id, 1, view);
     for (const t of el.tabs) t.setAttribute('aria-pressed', String(t.dataset.view === view));
     fillRounds([], 1);
     setStatus(`Invalid round “${rawRound}”. Round must be a positive whole number.`, 'err');
@@ -795,11 +832,6 @@ el.form.addEventListener('submit', (ev) => {
   }
   formOpen = false; syncForm();
   load(parsed.id, parsed.round ?? 1, current.view, { url: 'push', focus: true });
-});
-el.example.addEventListener('click', () => {
-  el.input.value = EXAMPLE_ID;
-  formOpen = false;
-  load(EXAMPLE_ID, 1, current.view, { url: 'push', focus: true });
 });
 el.select.addEventListener('change', () => {
   const r = parseRound(el.select.value);

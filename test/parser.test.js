@@ -294,3 +294,42 @@ test('tournaments are listed whichever order the name was typed in', () => {
     assert.deepEqual(r.tournaments.map((t) => t.id).sort(), ['tnr1', 'tnr2', 'tnr4'], name);
   }
 });
+
+import { parseDetailsPage, safeLink } from '../shared/parser.js';
+import { buildDetailsUrl } from '../shared/source.js';
+
+test('details page: announcement, info rows, links and download files', () => {
+  const d = parseDetailsPage(fx('details'));
+  assert.match(d.tournament.name, /^Sample Chess Tournament/);
+  assert.deepEqual(d.rounds, [1, 2, 3, 4, 5, 6]);
+  assert.match(d.announcement, /^Categories: UNDER-09/);
+  assert.match(d.announcement, /Registration link: https:\/\/example\.org/);
+  assert.ok(d.announcement.includes('\n'));
+  const get = (l) => d.info.find((x) => x.label === l);
+  assert.equal(get('Number of rounds').value, '6');
+  assert.equal(get('Date').value, '2026/12/13');
+  assert.equal(get('Time control (Rapid)').value, '25+10');
+  assert.equal(get('Pairing program').links[1].href, 'https://s2.chess-results.com/DownloadTurnier.Aspx?art=1');
+  const groups = Object.fromEntries(d.linkGroups.map((g) => [g.label, g.items]));
+  assert.deepEqual(groups.Links.map((l) => l.text), ['FaceBook', 'GoogleMaps', 'Youtube', 'Link with tournament calendar']);
+  assert.equal(groups['Download Files'][0].href, 'https://s2.chess-results.com/UploadData.aspx?lan=1&tnr=1548857&Uid=1'); // relative link resolved
+  assert.match(d.sourceNote, /last update 13\.12\.2026/);
+});
+
+test('details page: unknown tournament and unrecognised layout', () => {
+  assert.throws(() => parseDetailsPage(fx('tournament-not-found')), (e) => e.code === 'tournament_not_found');
+  assert.throws(() => parseDetailsPage('<h2>Some tournament</h2><p>nothing</p>'), (e) => e.code === 'unsupported_format');
+});
+
+test('links: only http(s) survive', () => {
+  assert.equal(safeLink('javascript:alert(1)'), null);
+  assert.equal(safeLink('data:text/html,x'), null);
+  assert.equal(safeLink('mailto:a@b.c'), null);
+  assert.equal(safeLink('UploadData.aspx?lan=1&amp;tnr=5'), 'https://s2.chess-results.com/UploadData.aspx?lan=1&tnr=5');
+  assert.equal(safeLink('https://example.org/a b'), 'https://example.org/a%20b');
+});
+
+test('details URL is built from a validated ID only', () => {
+  assert.equal(buildDetailsUrl('TNR1548857'), 'https://s2.chess-results.com/tnr1548857.aspx?lan=1&art=4&turdet=YES&SNode=S0');
+  assert.throws(() => buildDetailsUrl('https://evil.example'));
+});
