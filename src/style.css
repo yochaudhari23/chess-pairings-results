@@ -35,8 +35,33 @@
   --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
   color-scheme: light dark;
 }
+/* Dark palette: explicit choice wins; otherwise follow the system setting */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.708 0 0);
+    --link: oklch(0.79 0.11 259);
+    --ok-bg: oklch(0.3 0.06 155); --ok: oklch(0.87 0.12 155);
+    --warn-bg: oklch(0.32 0.06 75); --warn: oklch(0.9 0.12 90);
+}
+:root[data-theme="light"] { color-scheme: light; }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme]) {
+    color-scheme: dark;
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.205 0 0);
@@ -134,8 +159,9 @@ button:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }
 }
 .segmented button { min-height: 2.5rem; border-radius: calc(var(--radius-lg) - 2px); background: transparent; color: inherit; padding: .25rem .75rem; }
 .segmented button[aria-pressed="true"] { background: var(--background); color: var(--foreground); box-shadow: var(--shadow-sm); }
+:root[data-theme="dark"] .segmented button[aria-pressed="true"] { background: var(--input); border-color: var(--input); }
 @media (prefers-color-scheme: dark) {
-  .segmented button[aria-pressed="true"] { background: var(--input); border-color: var(--input); }
+  :root:not([data-theme]) .segmented button[aria-pressed="true"] { background: var(--input); border-color: var(--input); }
 }
 
 /* Toolbar */
@@ -314,7 +340,12 @@ header.site { position: relative; padding-block: 1.75rem 1rem; }
 .watermark { position: absolute; right: .5rem; top: .25rem; width: 7.5rem; height: 7.5rem; color: var(--foreground); opacity: .05; transform: scaleX(-1); pointer-events: none; }
 .watermark circle { fill: var(--background); }
 h1 { font-size: 1.625rem; }
-#change-tournament { margin-left: auto; flex: none; position: relative; z-index: 1; }
+#change-tournament, #theme-toggle { flex: none; }
+.hdr-actions { margin-left: auto; display: flex; gap: .5rem; position: relative; z-index: 1; }
+#theme-toggle { padding: 0; width: 2.75rem; }
+#theme-toggle .moon { display: none; }
+:root[data-theme="dark"] #theme-toggle .sun { display: none; }
+:root[data-theme="dark"] #theme-toggle .moon { display: block; }
 .brand > div { min-width: 0; }
 .panel { background: color-mix(in oklab, var(--card) 92%, transparent); backdrop-filter: blur(4px); }
 /* Rank-and-file strip under the header */
@@ -348,3 +379,12 @@ header.site::after {
   .round-nav select { padding-left: .5rem; padding-right: 1.5rem; background-position: right .375rem center; }
   .ctl-row { gap: .375rem; }
 }
+.brand > div { flex: 1 1 0; }
+@media (max-width: 719.98px) {
+  h1 { font-size: 1.25rem; }
+  .brand { gap: .5rem; }
+  .logo { width: 2.5rem; height: 2.5rem; }
+  .hdr-actions { gap: .375rem; }
+}
+@media (max-width: 479.98px) { header.site .sub { display: none; } .brand { align-items: center; } }
+@media (max-width: 719.98px) { h1 { white-space: nowrap; } }

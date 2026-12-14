@@ -433,18 +433,30 @@ export function parsePlayerSearch(html) {
   return { found: found ?? rows.length, rows };
 }
 
-/** Normalise a player name for exact comparison (case, accents, spacing, the source's trailing comma). */
-export function normalizePlayerName(name) {
+/**
+ * Drop punctuation that is not normally part of a name (commas, dots, brackets, digits-as-noise stay out too),
+ * keeping letters, digits, apostrophes and hyphens. Removed characters become spaces so "Doe,Jan" stays two
+ * words; runs of spaces collapse, and only the ends of the whole name are trimmed.
+ */
+export function cleanPlayerName(name) {
   return String(name ?? '')
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .toLowerCase().replace(/\s*,\s*/g, ', ').replace(/[\s,]+$/, '').replace(/\s+/g, ' ').trim();
+    .replace(/[^\p{L}\p{M}\p{N}'’\-\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s'’-]+|[\s'’-]+$/g, '');
 }
 
-/** Search form fields for a player: last name before the comma, first name after it (Chess-Results' own format). */
+/** Normalise a player name for exact comparison (case, accents, punctuation, spacing). */
+export function normalizePlayerName(name) {
+  return cleanPlayerName(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/’/g, "'");
+}
+
+/** Search form fields for a player: last name before the first comma, first name after it (Chess-Results' own format). */
 export function nameSearchFields(name) {
-  const clean = String(name ?? '').replace(/\s+/g, ' ').trim().replace(/,\s*$/, '');
-  const [last, ...rest] = clean.split(',');
-  return { last: last.trim().slice(0, 30), first: rest.join(',').trim().slice(0, 30) };
+  const raw = String(name ?? '');
+  const i = raw.indexOf(',');
+  const last = cleanPlayerName(i < 0 ? raw : raw.slice(0, i));
+  const first = i < 0 ? '' : cleanPlayerName(raw.slice(i + 1));
+  return { last: last.slice(0, 30), first: first.slice(0, 30) };
 }
 
 /**

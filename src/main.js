@@ -25,6 +25,18 @@ function syncForm() {
 new MutationObserver(syncForm).observe(el.view, { attributes: true, attributeFilter: ['hidden'] });
 el.change.addEventListener('click', () => { formOpen = true; syncForm(); el.input.focus(); el.input.select(); });
 
+// ---------- theme (light / dark) ----------
+const themeBtn = $('theme-toggle');
+function applyTheme(t, save) {
+  document.documentElement.setAttribute('data-theme', t);
+  themeBtn.setAttribute('aria-label', t === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
+  themeBtn.title = themeBtn.getAttribute('aria-label');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#171717' : '#ffffff');
+  if (save) { try { localStorage.setItem('theme', t); } catch { /* storage unavailable */ } }
+}
+applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark', false);
+themeBtn.addEventListener('click', () => applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true));
+
 const EXAMPLE_ID = 'tnr1550738';
 const VIEWS = ['pairings', 'ranking'];
 let current = { tournament: null, round: 1, view: 'pairings', player: null, compare: null };
@@ -276,7 +288,8 @@ const fmtDate = (d) => {
   if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(d ?? '')) return d ?? '';
   return new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 };
-const sameName = (a, b) => norm(String(a ?? '')).replace(/[\s,]+$/, '').replace(/\s+/g, ' ') === norm(String(b ?? '')).replace(/[\s,]+$/, '').replace(/\s+/g, ' ');
+const nameKey = (v) => norm(String(v ?? '')).replace(/[^\p{L}\p{N}'\-\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+const sameName = (a, b) => nameKey(a) === nameKey(b);
 
 /** Fill the "Other tournaments" list from the current `pt` state. */
 function renderPlayerTournaments() {

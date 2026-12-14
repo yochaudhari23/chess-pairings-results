@@ -246,9 +246,22 @@ test('player search by name: only exact name + federation matches are kept', () 
 
 test('name helpers', () => {
   assert.equal(normalizePlayerName('  Alex  Tom Testname, '), 'alex tom testname');
+  assert.equal(normalizePlayerName('Sampleton,Neil'), 'sampleton neil');
   assert.equal(normalizePlayerName('Sampleton,Neil'), normalizePlayerName('sampleton, neil'));
   assert.deepEqual(nameSearchFields('Sampleton, Neil Abe'), { last: 'Sampleton', first: 'Neil Abe' });
   assert.deepEqual(nameSearchFields('Alex Tom Testname,'), { last: 'Alex Tom Testname', first: '' });
+});
+
+test('names: punctuation is dropped, inner spaces kept, only the ends trimmed', () => {
+  assert.equal(normalizePlayerName(' Reddy,  Heyan. '), 'reddy heyan');
+  assert.equal(normalizePlayerName('Reddy Heyan'), normalizePlayerName('Reddy, Heyan,'));
+  assert.equal(normalizePlayerName('Doe,Jan'), 'doe jan');
+  assert.equal(normalizePlayerName('Kumar, A.B. (IND)'), 'kumar a b ind');
+  assert.equal(normalizePlayerName("O'Brien-Smith, Zoë"), "o'brien-smith zoe");
+  assert.equal(normalizePlayerName('--, Doe!!'), 'doe');
+  assert.deepEqual(nameSearchFields(' Kumar., A.B. '), { last: 'Kumar', first: 'A B' });
+  assert.deepEqual(nameSearchFields('Doe;Jan'), { last: 'Doe Jan', first: '' });
+  assert.deepEqual(nameSearchFields("O'Brien, Jean-Luc,"), { last: "O'Brien", first: 'Jean-Luc' });
 });
 
 test('player search: empty or unrecognised result', () => {

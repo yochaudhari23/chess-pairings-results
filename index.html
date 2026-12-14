@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#171717" />
+  <script src="./theme.js"></script>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <meta name="description" content="Chess Knight: Chess-Results pairings, results and rankings, round by round." />
@@ -17,7 +18,7 @@
   <header class="site">
     <div class="brand"><svg class="logo" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path fill="currentColor" d="M30 88h44v-10H30zM34 78c0-20 10-26 14-36-8 2-12 6-16 10l-10 2-4-8c0-8 8-22 20-28l2-8 8 6c12 0 28 12 28 36 0 10-2 18-2 26z"/><circle cx="46" cy="30" r="3" fill="var(--background)"/></svg><div><h1>Chess Knight</h1>
     <p class="sub">Pairings, results and rankings from Chess-Results</p></div>
-    <button type="button" id="change-tournament" class="secondary" title="Load another tournament" hidden><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M12 5v14'/><path d='M5 12h14'/></svg><span class="lbl">Load another tournament</span></button></div>
+    <div class="hdr-actions"><button type="button" id="theme-toggle" class="secondary" title="Switch theme" aria-label="Switch to dark theme"><svg class="ic sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx='12' cy='12' r='4'/><path d='M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41'/></svg><svg class="ic moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'/></svg></button><button type="button" id="change-tournament" class="secondary" title="Load another tournament" hidden><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M12 5v14'/><path d='M5 12h14'/></svg><span class="lbl">Load another tournament</span></button></div></div>
     <svg class="watermark" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path fill="currentColor" d="M30 88h44v-10H30zM34 78c0-20 10-26 14-36-8 2-12 6-16 10l-10 2-4-8c0-8 8-22 20-28l2-8 8 6c12 0 28 12 28 36 0 10-2 18-2 26z"/><circle cx="46" cy="30" r="3" fill="var(--background)"/></svg>
   </header>
 
