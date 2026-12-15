@@ -30,6 +30,9 @@ export function buildPlayerUrl(tournamentId, snr) {
   return `${SOURCE_HOST}/${id}.aspx?lan=1&art=9&snr=${n}&SNode=S0`;
 }
 
+/** Chess-Results' tournament database search form (the Worker submits it; see /api/tournament-search). */
+export const TOURNAMENT_SEARCH_URL = `${SOURCE_HOST}/TurnierSuche.aspx?lan=1&SNode=S0`;
+
 /** Chess-Results' own player search (a form; users search there themselves). */
 export const PLAYER_SEARCH_URL = `${SOURCE_HOST}/SpielerSuche.aspx?lan=1`;
 

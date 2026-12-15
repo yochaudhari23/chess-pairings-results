@@ -2,7 +2,8 @@ import './style.css';
 import { normalizeTournamentId, parseRound, parseTournamentInput, parsePlayerNo, parseComparePair } from '../shared/ids.js';
 import { buildSourceUrl, buildPlayerUrl, buildDetailsUrl, fideProfileUrl, PLAYER_SEARCH_URL } from '../shared/source.js';
 import { recordFromGames, meetingsIn, headToHead, formatScore, eloExpected, sharedTournaments, sourceNumber, ratingNumber } from '../shared/compare.js';
-import { fetchData, ApiError } from './api.js';
+import { fetchData, searchTournaments, ApiError } from './api.js';
+import { SEARCH_DEFAULTS, validateSearch } from '../shared/search.js';
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -820,6 +821,67 @@ function route(urlMode) {
   }
   load(id, round, view, { url: rawRound === null ? 'replace' : urlMode, player, compare });
 }
+
+// ---------- advanced tournament search ----------
+const adv = {
+  box: $('adv'), name: $('s-name'), loc: $('s-location'), from: $('s-from'), to: $('s-to'),
+  country: $('s-country'), state: $('s-state'), go: $('s-go'), reset: $('s-reset'), status: $('s-status'), list: $('s-results'),
+};
+const two = (n) => String(n).padStart(2, '0');
+/** First and last day of the current month, in the visitor's local time. */
+function currentMonthRange() {
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth();
+  return { from: `${y}-${two(m + 1)}-01`, to: `${y}-${two(m + 1)}-${two(new Date(y, m + 1, 0).getDate())}` };
+}
+function resetSearchFields() {
+  const r = currentMonthRange();
+  adv.name.value = ''; adv.loc.value = '';
+  adv.from.value = r.from; adv.to.value = r.to;
+  adv.country.value = SEARCH_DEFAULTS.country; adv.state.value = SEARCH_DEFAULTS.state;
+}
+resetSearchFields();
+adv.reset.addEventListener('click', () => { resetSearchFields(); adv.list.replaceChildren(); adv.status.textContent = ''; });
+
+let searchCtl = null;
+async function runSearch() {
+  const v = validateSearch({ name: adv.name.value, location: adv.loc.value, from: adv.from.value, to: adv.to.value, country: adv.country.value, state: adv.state.value });
+  adv.list.replaceChildren();
+  if (!v.ok) { adv.status.textContent = v.message; return; }
+  searchCtl?.abort();
+  searchCtl = new AbortController();
+  adv.go.disabled = true;
+  adv.status.textContent = 'Searching Chess-Results… this can take a few seconds.';
+  try {
+    const d = await searchTournaments(v.value, searchCtl.signal);
+    const n = d.tournaments.length;
+    const notes = [];
+    if (!n) notes.push('No tournaments matched. Try a wider date range or fewer filters.');
+    else notes.push(`${n} tournament${n === 1 ? '' : 's'} found. Choose one to open its pairings.`);
+    if (v.value.state) notes.push(`The state filter is applied after the search, to the State column of the ${d.found} tournaments returned.`);
+    if (d.truncated) notes.push('The result hit the search size limit, so some tournaments may be missing. Narrow the dates or add a name or location.');
+    adv.status.textContent = notes.join(' ');
+    for (const t of d.tournaments) {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 's-item';
+      const title = document.createElement('span'); title.className = 's-title'; title.textContent = t.name || t.id;
+      const when = t.from && t.to && t.from !== t.to ? `${fmtDate(t.from)} – ${fmtDate(t.to)}` : fmtDate(t.to || t.from);
+      const meta = document.createElement('span'); meta.className = 's-meta';
+      meta.textContent = [when, t.location, t.state, t.rounds ? `${t.rounds} rounds` : '', t.players ? `${t.players} players` : '', t.id].filter(Boolean).join(' · ');
+      b.append(title, meta);
+      b.addEventListener('click', () => { formOpen = false; syncForm(); el.input.value = t.id; load(t.id, 1, 'pairings', { url: 'push', focus: true }); });
+      li.append(b);
+      adv.list.append(li);
+    }
+  } catch (e) {
+    if (e?.name !== 'AbortError') adv.status.textContent = e instanceof ApiError ? e.message : 'Search failed. Try again.';
+  } finally {
+    adv.go.disabled = false;
+  }
+}
+adv.go.addEventListener('click', runSearch);
+adv.box.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.tagName === 'INPUT' && ev.target !== el.input) { ev.preventDefault(); runSearch(); } });
 
 // The player filter is deliberately NOT cleared when tournament, round or page changes.
 el.form.addEventListener('submit', (ev) => {

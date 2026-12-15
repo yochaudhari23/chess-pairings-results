@@ -6,9 +6,10 @@
 // Accepts ONLY a validated tournament ID + round/player number and builds every upstream URL itself
 // (fixed approved host); never forwards arbitrary URLs or client-supplied search terms.
 import { normalizeTournamentId, parseRound, parsePlayerNo } from '../shared/ids.js';
-import { buildSourceUrl, buildPlayerUrl, buildDetailsUrl, PLAYER_SEARCH_URL } from '../shared/source.js';
+import { validateSearch } from '../shared/search.js';
+import { buildSourceUrl, buildPlayerUrl, buildDetailsUrl, PLAYER_SEARCH_URL, TOURNAMENT_SEARCH_URL } from '../shared/source.js';
 import {
-  parsePairingsPage, parseRankingPage, parsePlayerPage, parseDetailsPage, parseSearchForm, parsePlayerSearch,
+  parsePairingsPage, parseRankingPage, parsePlayerPage, parseDetailsPage, parseTournamentSearch, parseSearchForm, parsePlayerSearch,
   selectPlayerTournaments, nameSearchVariants, nameKey, PairingsError,
 } from '../shared/parser.js';
 
@@ -194,6 +195,58 @@ async function playerTournaments(id, n) {
   return { ...r, body: { ...r.body, tournament: p.body.tournament, player: { snr: n, name: player.name, fideId: player.fideId, federation: player.federation } } };
 }
 
+/**
+ * Tournament database search. Only validated text/date/country values are sent, to the one fixed search form.
+ * The source has no state filter, so a state is applied to the returned rows' State column.
+ */
+function tournamentSearch(v) {
+  return cached(`tsearch:${JSON.stringify(v)}`, async () => {
+    try {
+      const cap = v.state ? 1000 : 500;
+      const run = async (from, to) => {
+        const form = await fetchUpstream(TOURNAMENT_SEARCH_URL);
+        const body = new URLSearchParams(parseSearchForm(form.html));
+        const f = {
+          txt_bez: v.name, txt_ort: v.location, txt_von_tag: from, txt_bis_tag: to, combo_land: v.country || '-',
+          combo_art: '5', combo_sort: '4', combo_bedenkzeit: '0', combo_anzahl_zeilen: cap === 1000 ? '3' : '2',
+          txt_leiter: '', txt_tnr: '', txt_veranstalter: '', txt_Hauptschiedsrichter: '', txt_Schiedsrichter: '', txt_eventid: '',
+        };
+        for (const [k, val] of Object.entries(f)) body.set(`ctl00$P1$${k}`, val);
+        body.set('ctl00$P1$cb_suchen', 'Search');
+        const result = await fetchUpstream(TOURNAMENT_SEARCH_URL, {
+          method: 'POST',
+          body: body.toString(),
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: TOURNAMENT_SEARCH_URL, ...(form.cookies ? { Cookie: form.cookies } : {}) },
+        });
+        const { found, rows } = parseTournamentSearch(result.html);
+        return { found: found ?? rows.length, rows };
+      };
+      let { found, rows } = await run(v.from, v.to);
+      let truncated = found >= cap;
+      // The state is filtered after the search, so a capped result could hide matches. With a known date
+      // range, search each half of it separately and merge (two more requests, still bounded).
+      if (truncated && v.state && v.from && v.to && v.from < v.to) {
+        const day = 86400000;
+        const a = Date.parse(`${v.from}T00:00:00Z`);
+        const mid = new Date(a + Math.floor((Date.parse(`${v.to}T00:00:00Z`) - a) / 2 / day) * day).toISOString().slice(0, 10);
+        const next = new Date(Date.parse(`${mid}T00:00:00Z`) + day).toISOString().slice(0, 10);
+        const h1 = await run(v.from, mid);
+        const h2 = await run(next, v.to);
+        const seen = new Set();
+        rows = [...h1.rows, ...h2.rows].filter((r) => !seen.has(r.id) && seen.add(r.id));
+        found = h1.found + h2.found;
+        truncated = h1.found >= cap || h2.found >= cap;
+      }
+      const want = v.state.toLowerCase();
+      const kept = (want ? rows.filter((r) => (r.state ?? '').toLowerCase().includes(want)) : rows)
+        .map(({ id, name, federation, from, to, location, state, rounds, players, timeControl }) => ({ id, name, federation, from, to, location, state, rounds, players, timeControl }));
+      return { status: 200, ttl: 10 * 60_000, body: { query: v, found, tournaments: kept, truncated, cap, retrievedAt: new Date().toISOString() } };
+    } catch (e) {
+      return failure(e, null);
+    }
+  });
+}
+
 // Each route: which query parameter it takes, how it is validated, and how it is answered.
 const ROUTES = {
   '/api/pairings': { param: 'round', fallback: '1', check: parseRound, run: pageRoute((id, n) => buildSourceUrl(id, n, 'pairings'), parsePairingsPage),
@@ -213,6 +266,12 @@ export async function handle(request, env = {}) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(request, env) });
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return json(request, env, 405, errBody('invalid_input', 'Method not allowed.'));
+  }
+  if (url.pathname === '/api/tournament-search') {
+    const p = validateSearch(Object.fromEntries(['name', 'location', 'from', 'to', 'country', 'state'].map((k) => [k, url.searchParams.get(k)])));
+    if (!p.ok) return json(request, env, 400, errBody('invalid_input', p.message));
+    const r = await tournamentSearch(p.value);
+    return json(request, env, r.status, r.body, Math.min(r.ttl ? Math.floor(Math.max(0, r.exp - Date.now()) / 1000) : 0, 60));
   }
   const route = ROUTES[url.pathname];
   if (!route) return json(request, env, 404, errBody('invalid_input', 'Not found.'));

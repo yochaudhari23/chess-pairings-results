@@ -586,3 +586,53 @@ export function parseDetailsPage(html) {
     sourceNote: upd ? `Chess-Results page reports: last update ${upd[1].trim()}` : null,
   };
 }
+
+// ---------- tournament database search (TurnierSuche.aspx) ----------
+
+/** Result table of the tournament search: one row per tournament, with its ID taken from the link. */
+export function parseTournamentSearch(html) {
+  const s = String(html);
+  const foundM = s.match(/With this selection\s+([0-9]+)\s+tournaments? (?:were|was) found/i);
+  const found = foundM ? Number(foundM[1]) : null;
+  const tm = s.match(/<table\b[^>]*class="[^"]*\bCRs2\b[^"]*"[^>]*>([\s\S]*?)<\/table>/i);
+  if (!tm) {
+    if (found === 0 || /Tournament Database/i.test(s)) return { found: found ?? 0, rows: [] };
+    throw new PairingsError('unsupported_format', 'The Chess-Results tournament search result was not recognised.');
+  }
+  const trs = [...tm[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) => m[1]);
+  const headers = trs.length ? cellsOf(trs[0]).map((h) => h.toLowerCase()) : [];
+  const ix = (re) => headers.findIndex((h) => re.test(h));
+  const I = {
+    name: ix(/^tournament$/), fed: ix(/^fed$/), from: ix(/^from$/), to: ix(/^to$/), director: ix(/^tournament director$/),
+    organizer: ix(/^organizer/), arbiter: ix(/^chief arbiter$/), location: ix(/^location$/), time: ix(/^time control$/),
+    state: ix(/^state$/), rounds: ix(/^rd\.?$/), players: ix(/^n$/),
+  };
+  if (I.name < 0) throw new PairingsError('unsupported_format', 'The Chess-Results tournament search result was not recognised.');
+  const val = (c, i) => (i >= 0 && c[i] !== '' ? c[i] : null);
+  const date = (v) => (v && /^[0-9]{4}\/[0-9]{2}\/[0-9]{2}$/.test(v) ? v.replaceAll('/', '-') : null);
+  const rows = [];
+  for (const tr of trs.slice(1)) {
+    const raw = rawCellsOf(tr);
+    const c = raw.map(text);
+    if (c.length <= I.name) continue;
+    const id = tnrOf(raw[I.name]);
+    if (!id) continue;
+    const state = val(c, I.state);
+    rows.push({
+      id,
+      name: c[I.name],
+      federation: val(c, I.fed),
+      from: date(val(c, I.from)),
+      to: date(val(c, I.to)),
+      director: val(c, I.director),
+      organizer: val(c, I.organizer),
+      arbiter: val(c, I.arbiter),
+      location: val(c, I.location),
+      timeControl: val(c, I.time),
+      state: state ? state.split('/')[0].trim() : null, // "Maharashtra / <local script>" -> "Maharashtra"
+      rounds: val(c, I.rounds),
+      players: val(c, I.players),
+    });
+  }
+  return { found, rows };
+}

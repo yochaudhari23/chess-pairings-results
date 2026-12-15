@@ -39,3 +39,22 @@ export async function fetchData(view, tournament, n, signal) {
   if (body?.error?.code) throw new ApiError(body.error.code, body.error.message, body);
   throw new ApiError('upstream_error', 'The data service returned an unexpected response.');
 }
+
+/** Advanced tournament search (name, location, end-date range, country, state). Values are validated by the service. */
+export async function searchTournaments(query, signal) {
+  if (!API_BASE) throw new ApiError('config', 'The data service address is not configured for this build.');
+  const qs = new URLSearchParams();
+  for (const k of ['name', 'location', 'from', 'to', 'country', 'state']) if (query[k]) qs.set(k, query[k]);
+  let res;
+  try {
+    res = await fetch(`${API_BASE}/api/tournament-search?${qs}`, { signal, cache: 'no-cache', headers: { Accept: 'application/json' } });
+  } catch (e) {
+    if (e?.name === 'AbortError') throw e;
+    throw new ApiError('network', 'Could not reach the data service. Check your connection and try again.');
+  }
+  let body = null;
+  try { body = await res.json(); } catch { /* fall through */ }
+  if (res.ok && body && Array.isArray(body.tournaments)) return body;
+  if (body?.error?.code) throw new ApiError(body.error.code, body.error.message, body);
+  throw new ApiError('upstream_error', 'The data service returned an unexpected response.');
+}

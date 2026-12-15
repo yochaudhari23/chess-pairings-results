@@ -32,6 +32,27 @@
         <button type="submit" class="primary">Load</button>
       </div>
       <p id="tournament-error" class="error" role="alert" hidden></p>
+
+      <details id="adv" class="adv">
+        <summary>Advanced search</summary>
+        <div class="adv-grid">
+          <label>Tournament name<input id="s-name" type="text" maxlength="60" autocomplete="off" /></label>
+          <label>Location<input id="s-location" type="text" maxlength="60" autocomplete="off" /></label>
+          <label>Tournament end from<input id="s-from" type="date" /></label>
+          <label>Tournament end to<input id="s-to" type="date" /></label>
+          <label>Country (3-letter code)
+            <input id="s-country" type="text" maxlength="3" autocomplete="off" autocapitalize="characters" spellcheck="false" list="s-countries" placeholder="all countries" />
+            <datalist id="s-countries"><option value="IND"></option><option value="USA"></option><option value="ENG"></option><option value="GER"></option><option value="FRA"></option><option value="ESP"></option><option value="UAE"></option><option value="SGP"></option></datalist>
+          </label>
+          <label>State (India only)<input id="s-state" type="text" maxlength="40" autocomplete="off" /></label>
+        </div>
+        <div class="adv-actions">
+          <button type="button" id="s-go" class="primary">Search tournaments</button>
+          <button type="button" id="s-reset">Reset</button>
+        </div>
+        <p id="s-status" class="muted" role="status" aria-live="polite"></p>
+        <ul id="s-results" class="s-results"></ul>
+      </details>
     </form>
 
     <section id="view" hidden aria-labelledby="t-name">
