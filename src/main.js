@@ -32,7 +32,7 @@ function applyTheme(t, save) {
   document.documentElement.setAttribute('data-theme', t);
   themeBtn.setAttribute('aria-label', t === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
   themeBtn.title = themeBtn.getAttribute('aria-label');
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#171717' : '#ffffff');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#302E2B' : '#ffffff');
   if (save) { try { localStorage.setItem('theme', t); } catch { /* storage unavailable */ } }
 }
 applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark', false);
@@ -843,6 +843,31 @@ function resetSearchFields() {
 resetSearchFields();
 adv.reset.addEventListener('click', () => { resetSearchFields(); adv.list.replaceChildren(); adv.status.textContent = ''; });
 
+/**
+ * The source cuts long names, so sibling tournaments (e.g. Under 9 / Under 11 events) can look identical.
+ * Append the first detail that tells duplicates apart: time control, then dates, then size, then the ID.
+ */
+function disambiguate(list) {
+  const base = list.map((t) => (t.name || t.id).trim());
+  const out = base.slice();
+  const dupes = () => { const c = new Map(); out.forEach((n) => c.set(n, (c.get(n) || 0) + 1)); return (i) => c.get(out[i]) > 1; };
+  const steps = [
+    (t) => (t.timeControl || '').slice(0, 40),
+    (t) => (t.from ? fmtDate(t.from) : ''),
+    (t) => (Number(t.players) > 0 ? `${t.players} players` : ''),
+    (t) => t.id,
+  ];
+  for (const step of steps) {
+    const isDup = dupes();
+    list.forEach((t, i) => {
+      if (!isDup(i)) return;
+      const extra = step(t);
+      if (extra && !out[i].includes(extra)) out[i] = `${out[i]} — ${extra}`;
+    });
+  }
+  return out;
+}
+
 let searchCtl = null;
 async function runSearch() {
   const v = validateSearch({ name: adv.name.value, location: adv.loc.value, from: adv.from.value, to: adv.to.value, country: adv.country.value, state: adv.state.value });
@@ -861,19 +886,26 @@ async function runSearch() {
     if (v.value.state) notes.push(`The state filter is applied after the search, to the State column of the ${d.found} tournaments returned.`);
     if (d.truncated) notes.push('The result hit the search size limit, so some tournaments may be missing. Narrow the dates or add a name or location.');
     adv.status.textContent = notes.join(' ');
-    for (const t of d.tournaments) {
+    const labels = disambiguate(d.tournaments);
+    d.tournaments.forEach((t, i) => {
       const li = document.createElement('li');
       const b = document.createElement('button');
       b.type = 'button'; b.className = 's-item';
-      const title = document.createElement('span'); title.className = 's-title'; title.textContent = t.name || t.id;
+      const title = document.createElement('span'); title.className = 's-title'; title.textContent = labels[i];
       const when = t.from && t.to && t.from !== t.to ? `${fmtDate(t.from)} – ${fmtDate(t.to)}` : fmtDate(t.to || t.from);
       const meta = document.createElement('span'); meta.className = 's-meta';
-      meta.textContent = [when, t.location, t.state, t.rounds ? `${t.rounds} rounds` : '', t.players ? `${t.players} players` : '', t.id].filter(Boolean).join(' · ');
-      b.append(title, meta);
+      meta.textContent = [when, t.location].filter(Boolean).join(' · ');
+      const chips = document.createElement('span'); chips.className = 's-chips';
+      for (const c of [t.state, Number(t.rounds) > 0 ? `${t.rounds} rounds` : '', Number(t.players) > 0 ? `${t.players} players` : '']) {
+        if (!c) continue;
+        const chip = document.createElement('span'); chip.className = 's-chip'; chip.textContent = c; chips.append(chip);
+      }
+      b.title = t.id;
+      b.append(title, meta, chips);
       b.addEventListener('click', () => { formOpen = false; syncForm(); el.input.value = t.id; load(t.id, 1, 'pairings', { url: 'push', focus: true }); });
       li.append(b);
       adv.list.append(li);
-    }
+    });
   } catch (e) {
     if (e?.name !== 'AbortError') adv.status.textContent = e instanceof ApiError ? e.message : 'Search failed. Try again.';
   } finally {
