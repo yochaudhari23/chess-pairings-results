@@ -41,7 +41,7 @@ Parser notes (observed on the live page): tournament name = first `<h2>`; rounds
 
 ## Design
 
-- Components follow [shadcn/ui](https://ui.shadcn.com) (neutral theme tokens; Button, Card, Tabs, Input/Select, Badge, Alert, Table), re-implemented in plain CSS in `src/style.css`. No React, Tailwind or Radix. The one change from shadcn's tokens is a slightly darker light-mode `--muted-foreground`, so muted text meets WCAG AA.
+- **"Tournament hall" theme** in plain CSS (`src/style.css`): walnut background and cards, one brass accent, scoreboard numerals in Barlow Condensed (self-hosted from `@fontsource/barlow-condensed`, so the CSP only adds `font-src 'self'`). On phones the pages sit in a bottom tab bar (Pairings, Standings, Info, Find), rounds are a row of buttons, each board is one compact row with the result per player, standings open with a podium, and the player page shows rating/points/rank tiles and a W/D/L form strip. Wide screens keep the tables. No React, Tailwind or component library.
 - Visual rules from OpenAI's [UI guidelines](https://developers.openai.com/plugins/concepts/ui-guidelines) that apply to a standalone page:
   - System font stack.
   - One primary action.

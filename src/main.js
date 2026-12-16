@@ -1,3 +1,5 @@
+import '@fontsource/barlow-condensed/latin-600.css';
+import '@fontsource/barlow-condensed/latin-700.css';
 import './style.css';
 import { normalizeTournamentId, parseRound, parseTournamentInput, parsePlayerNo, parseComparePair } from '../shared/ids.js';
 import { buildSourceUrl, buildPlayerUrl, buildDetailsUrl, fideProfileUrl, PLAYER_SEARCH_URL } from '../shared/source.js';
@@ -14,6 +16,7 @@ const el = {
   results: $('results'), filterWrap: $('filter-wrap'), filter: $('filter'), clearFilter: $('clear-filter'),
   status: $('status'), list: $('board-list'), retrieved: $('retrieved'),
   change: $('change-tournament'), back: $('back-to-list'), backLabel: $('back-label'), roundNav: $('round-nav'),
+  pills: $('round-pills'), tStatus: $('t-status'), tMeta: $('t-meta'), tabFind: $('tab-find'),
 };
 
 // After a tournament has loaded the ID form folds away behind one "Load another tournament" button.
@@ -24,7 +27,9 @@ function syncForm() {
   el.change.hidden = !loaded || formOpen;
 }
 new MutationObserver(syncForm).observe(el.view, { attributes: true, attributeFilter: ['hidden'] });
-el.change.addEventListener('click', () => { formOpen = true; syncForm(); el.input.focus(); el.input.select(); });
+function openFinder() { formOpen = true; syncForm(); el.form.scrollIntoView({ block: 'start' }); el.input.focus(); el.input.select(); }
+el.change.addEventListener('click', openFinder);
+el.tabFind.addEventListener('click', openFinder);
 
 // ---------- theme (light / dark) ----------
 const themeBtn = $('theme-toggle');
@@ -121,9 +126,9 @@ function playerName(name, info, { rating = true, points = false } = {}) {
   // Rating and points stay together on one line (they wrap as a unit, never one under the other).
   const meta = [];
   if (rating && info?.rating) meta.push(node('span', { class: 'rtg' }, node('span', { class: 'sr' }, 'rating '), info.rating));
-  if (points && info?.points != null) meta.push(node('span', { class: 'pts-tag' }, node('span', { class: 'sr' }, 'points before this round '), `${info.points} pts`));
-  if (meta.length) kids.push(' ', node('span', { class: 'meta' }, ...meta));
-  return node('span', { class: 'pname' }, ...kids);
+  if (points && info?.points != null) meta.push(node('span', { class: 'pts-tag' }, node('span', { class: 'sr' }, 'points before this round '), `${info.points} ${info.points === '1' ? 'pt' : 'pts'}`));
+  const nm = node('span', { class: 'pn' }, ...kids);
+  return node('span', { class: 'pname' }, nm, ...(meta.length ? [' ', node('span', { class: 'meta' }, ...meta)] : []));
 }
 
 function resultBlock(b) {
@@ -151,6 +156,45 @@ function compareLink(b) {
     node('span', { class: 'lbl' }, 'Compare'), node('span', { class: 'sr' }, ` ${displayName(b.white).replace(/,\s*$/, '')} and ${displayName(b.black).replace(/,\s*$/, '')}`));
 }
 
+// ---------- board rows (phones) ----------
+/** Split "1 - 0", "½ - ½", "+ - -" into the two players' scores; null if the source used another form. */
+function splitResult(r) {
+  const m = /^\s*(\S+)\s+-\s+(\S+)\s*$/.exec(r || '');
+  return m ? [m[1], m[2]] : null;
+}
+const isWinScore = (x) => x === '1' || x === '+';
+function sideLine(name, info, colour, won) {
+  return node('div', { class: `side${won ? ' won' : ''}` },
+    node('span', { class: `disc ${colour}`, title: colour === 'w' ? 'White' : 'Black' }, node('span', { class: 'sr' }, colour === 'w' ? 'White: ' : 'Black: ')),
+    playerName(name, info, { points: true }),
+    won ? node('span', { class: 'sr' }, ' (won)') : '');
+}
+function boardRow(b) {
+  const parts = b.kind === 'pending' ? null : splitResult(b.result);
+  const a = b.whiteInfo?.snr;
+  const c = b.blackInfo?.snr;
+  const tileKids = [node('span', { class: 'bd-l', 'aria-hidden': 'true' }, 'BD'), node('span', { class: 'bd-n' }, String(b.board))];
+  const tile = a && c && a !== c
+    ? node('a', { class: 'bd-tile cmp', href: urlFor(current.tournament, current.round, current.view, filterValue(), { compare: { a, b: c } }).href, 'data-compare': `${a}-${c}`,
+      title: 'Compare these players', 'aria-label': `Board ${b.board}: compare ${displayName(b.white).replace(/,\s*$/, '')} and ${displayName(b.black).replace(/,\s*$/, '')}` },
+      ...tileKids, icon('M8 3 4 7l4 4', 'M4 7h16', 'm16 21 4-4-4-4', 'M20 17H4'))
+    : node('div', { class: 'bd-tile' }, node('span', { class: 'sr' }, 'Board '), ...tileKids);
+  let res;
+  if (b.kind === 'pending') res = node('div', { class: 'res-tile pending' }, node('span', { 'aria-hidden': 'true' }, '·'), node('span', { 'aria-hidden': 'true' }, '·'), node('span', { class: 'sr' }, 'Result not yet recorded'));
+  else if (parts) res = node('div', { class: `res-tile${isWinScore(parts[0]) || isWinScore(parts[1]) ? ' decisive' : ''}`, title: b.result }, node('span', { class: 'sr' }, 'Result '), node('span', {}, parts[0]), node('span', {}, parts[1]));
+  else res = node('div', { class: 'res-tile text' }, node('span', { class: 'sr' }, 'Result '), b.result || '—');
+  const extra = [];
+  if (b.kind !== 'played' && b.kind !== 'pending') extra.push(node('span', { class: `chip k-${b.kind}` }, KIND_LABEL[b.kind] ?? 'Result'));
+  // "White won" / "Black won" is already shown by the bold name and the scores; keep it for screen readers only.
+  if (b.note) extra.push(node('span', { class: /^(white|black) won\.?$/i.test(b.note) ? 'sr' : 'note' }, b.note));
+  return node('li', { class: 'board' }, tile,
+    node('div', { class: 'sides' },
+      sideLine(b.white, b.whiteInfo, 'w', parts && isWinScore(parts[0])),
+      sideLine(b.black, b.blackInfo, 'b', parts && isWinScore(parts[1])),
+      extra.length ? node('div', { class: 'board-extra' }, ...extra) : ''),
+    res);
+}
+
 function renderPairings(q) {
   const boards = q ? data.boards.filter((b) => norm(`${b.white} ${b.black}`).includes(q)) : data.boards;
   const total = data.boards.length;
@@ -161,14 +205,7 @@ function renderPairings(q) {
   if (!boards.length) return;
 
   const cards = node('ul', { class: 'cards pair-cards', 'aria-label': `Round ${data.round} boards` });
-  for (const b of boards) {
-    cards.append(node('li', { class: 'card' },
-      node('div', { class: 'bo' }, `Board ${b.board}`),
-      node('dl', {},
-        node('dt', {}, 'White'), node('dd', {}, playerName(b.white, b.whiteInfo, { points: true })),
-        node('dt', {}, 'Black'), node('dd', {}, playerName(b.black, b.blackInfo, { points: true }))),
-      node('div', { class: 'res' }, ...resultBlock(b), compareLink(b))));
-  }
+  for (const b of boards) cards.append(boardRow(b));
   const table = node('table', { class: 'data-table pair-table' },
     node('caption', { class: 'sr' }, `Round ${data.round} pairings and results`),
     node('thead', {}, node('tr', {}, ...['Board', 'White', 'Result', 'Black'].map((h) => node('th', { scope: 'col' }, h)),
@@ -210,13 +247,24 @@ function renderRanking(q) {
   // Chess-Results lists unrated players as 0.
   const cell = (r, i) => (/^rtg$/i.test(label(i)) && /^0?$/.test(r[i]) ? node('span', {}, '—', node('span', { class: 'sr' }, ' unrated')) : r[i] || '—');
 
-  const cards = node('ul', { class: 'cards rank-cards', 'aria-label': `Ranking after round ${data.round}` });
+  // Phone rows skip the start number and sex columns (the table on wide screens keeps every column).
+  const cardExtra = extra.filter((i) => !/^(sno\.?|no\.?|sex|typ(e)?|club\/?city)$/i.test(label(i).trim()));
+  const cards = node('ul', { class: 'cards rank-cards', 'aria-label': `Standings after round ${data.round}` });
   for (const r of rows) {
-    cards.append(node('li', { class: 'card rank-card' },
-      node('div', { class: 'head' },
-        node('span', { class: 'nm' }, node('span', { class: 'rk' }, rkIdx === undefined ? '' : `#${r[rkIdx]}`), playerName(r[data.nameCol], r.meta, { rating: false })),
-        ptsIdx === undefined ? '' : node('span', { class: 'pts' }, node('span', { class: 'sr' }, 'Points '), r[ptsIdx])),
-      extra.length ? node('dl', {}, ...extra.flatMap((i) => [node('dt', {}, label(i)), node('dd', {}, cell(r, i))])) : ''));
+    cards.append(node('li', { class: 'rank-row' },
+      node('span', { class: 'rk' }, rkIdx === undefined ? '' : r[rkIdx]),
+      node('div', { class: 'nm' }, playerName(r[data.nameCol], r.meta, { rating: false }),
+        cardExtra.some((i) => r[i]) ? node('dl', { class: 'rank-extra' }, ...cardExtra.filter((i) => r[i] && !/^0?$/.test(r[i]) || false).map((i) => node('div', {}, node('dt', {}, label(i)), node('dd', {}, cell(r, i))))) : ''),
+      ptsIdx === undefined ? '' : node('span', { class: 'pts' }, node('span', { class: 'sr' }, 'Points '), r[ptsIdx])));
+  }
+  // Podium for the top three (only on the unfiltered list, where ranks 1–3 are the first rows).
+  if (!q && rkIdx !== undefined && ptsIdx !== undefined && rows.length >= 3 && ['1', '2', '3'].every((n, i) => String(rows[i][rkIdx]).replace(/\.$/, '') === n)) {
+    const step = (r, place) => node('li', { class: `step p${place}` },
+      place === 1 ? icon('M3 8l4 4 5-7 5 7 4-4-2 11H5z') : '',
+      node('span', { class: 'who' }, playerName(r[data.nameCol], r.meta, { rating: false })),
+      node('span', { class: 'block' }, node('span', { class: 'place' }, node('span', { class: 'sr' }, 'Rank '), String(place)),
+        node('span', { class: 'ppts' }, `${r[ptsIdx]} pts`)));
+    el.list.append(node('ol', { class: 'podium', 'aria-label': 'Top three' }, step(rows[1], 2), step(rows[0], 1), step(rows[2], 3)));
   }
   const table = node('div', { class: 'rank-table-wrap' }, node('table', { class: 'data-table' },
     node('caption', { class: 'sr' }, `Ranking after round ${data.round}`),
@@ -249,19 +297,36 @@ function renderPlayer() {
   const facts = info.filter((x) => !/^(name|title)$/i.test(x.label) && x.value !== '' && !(ZERO_MEANS_NONE.test(x.label) && /^0$/.test(x.value)));
   const fide = fideProfileUrl(player.fideId);
 
+  const initials = player.name.replace(/,/g, ' ').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const rtgChange = infoValue(data, /^(rating change|rtg\s*\+\/-|rating \+\/-)/i);
+  const tile = (label, value, hot) => (value ? node('div', { class: `stat${hot ? ' hot' : ''}` }, node('span', { class: 'v' }, value), node('span', { class: 'l' }, label)) : '');
+  const formOf = (g) => (g.kind === 'pending' ? ['·', 'Not played yet', 'f-p']
+    : (g.kind === 'played' || (g.kind === 'forfeit' && g.outcome)) && g.outcome ? [{ win: 'W', draw: 'D', loss: 'L' }[g.outcome], OUTCOME[g.outcome], `f-${g.outcome}`]
+      : [g.kind === 'bye' ? 'B' : '–', PLAYER_KIND[g.kind] ?? 'Result', 'f-o']);
   const profile = node('section', { class: 'card profile', 'aria-labelledby': 'player-name' },
-    node('h3', { id: 'player-name' }, player.title ? node('abbr', { class: 'title', title: 'Title' }, player.title) : '', player.title ? ' ' : '', player.name),
-    node('dl', { class: 'facts' }, ...facts.flatMap((x) => [node('dt', {}, x.label), node('dd', {}, x.value)])));
+    node('div', { class: 'p-head' },
+      node('span', { class: 'avatar', 'aria-hidden': 'true' }, initials || '?'),
+      node('div', {}, node('h3', { id: 'player-name' }, player.title ? node('abbr', { class: 'title', title: 'Title' }, player.title) : '', player.title ? ' ' : '', player.name),
+        node('div', { class: 'note' }, [player.federation, player.fideId ? `FIDE ${player.fideId}` : ''].filter(Boolean).join(' · ')))),
+    node('div', { class: 'stats' },
+      tile('Rating', ratingNumber(player.rating) ? player.rating : 'Unrated'),
+      tile('Points', player.points, true),
+      tile('Rank', player.rank),
+      tile('Rating ±', rtgChange && rtgChange !== '0' ? rtgChange : '')),
+    games.length ? node('div', { class: 'form-strip' }, node('span', { class: 'note' }, 'Form'),
+      node('ol', { 'aria-label': 'Results by round, in order' }, ...games.map((g) => { const [t, l, c] = formOf(g); return node('li', { class: `form ${c}`, title: `Round ${g.round}: ${l}` }, node('span', { 'aria-hidden': 'true' }, t), node('span', { class: 'sr' }, `Round ${g.round}: ${l}`)); }))) : '',
+    node('details', { class: 'facts-more' }, node('summary', {}, 'All player details'),
+      node('dl', { class: 'facts' }, ...facts.flatMap((x) => [node('dt', {}, x.label), node('dd', {}, x.value)]))));
 
-  const label = (g) => `Round ${g.round}`;
   const oppName = (g) => playerName(g.opponent.name, g.opponent);
-  const cards = node('ul', { class: 'cards pair-cards', 'aria-label': 'Results by round' }, ...games.map((g) => node('li', { class: 'card' },
-    node('div', { class: 'bo' }, label(g), g.board ? ` · Board ${g.board}` : ''),
-    node('dl', {},
-      node('dt', {}, 'Opponent'), node('dd', {}, oppName(g)),
-      node('dt', {}, 'Colour'), node('dd', {}, colourMark(g.colour)),
-      ...(g.opponent.points ? [node('dt', {}, 'Opp. pts'), node('dd', {}, g.opponent.points)] : [])),
-    node('div', { class: 'res' }, ...gameResult(g)))));
+  const cards = node('ul', { class: 'cards game-cards', 'aria-label': 'Results by round' }, ...games.map((g) => {
+    const [, l, c] = formOf(g);
+    return node('li', { class: 'game' },
+      node('span', { class: 'g-rd' }, node('span', { class: 'sr' }, 'Round '), `R${g.round}`),
+      g.colour ? node('span', { class: `disc ${g.colour === 'white' ? 'w' : 'b'}`, title: COLOUR[g.colour] }, node('span', { class: 'sr' }, `${COLOUR[g.colour]}: `)) : node('span', { class: 'disc none', title: 'No colour' }),
+      node('div', { class: 'g-opp' }, oppName(g), node('div', { class: 'note' }, [g.board ? `Board ${g.board}` : '', g.opponent.points ? `opp. ${g.opponent.points} pts` : ''].filter(Boolean).join(' · '))),
+      node('span', { class: `g-res ${c}` }, g.kind === 'pending' ? 'Live' : g.result || '—', node('span', { class: 'sr' }, ` (${l})`)));
+  }));
   const table = node('table', { class: 'data-table pair-table' },
     node('caption', { class: 'sr' }, 'Results by round'),
     node('thead', {}, node('tr', {}, ...['Rd.', 'Board', 'Colour', 'Opponent', 'Opp. pts', 'Result'].map((h) => node('th', { scope: 'col' }, h)))),
@@ -670,6 +735,15 @@ function fillRounds(list, selected, missing) {
   } else {
     el.select.value = String(selected);
   }
+  const shown = missing && !list.includes(missing) ? [...list, missing].sort((x, y) => x - y) : list;
+  el.pills.replaceChildren(...shown.map((r) => {
+    const here = r === (missing ?? selected);
+    const b = node('button', { type: 'button', class: `pill${here ? ' on' : ''}${list.includes(r) ? '' : ' na'}`, 'data-round': r,
+      'aria-label': `Round ${r}${list.includes(r) ? '' : ' (not available)'}` }, node('span', { class: 'pl', 'aria-hidden': 'true' }, 'RD'), String(r));
+    if (here) b.setAttribute('aria-current', 'true');
+    return b;
+  }));
+  requestAnimationFrame(() => el.pills.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }));
   const idx = list.indexOf(selected);
   el.prev.disabled = idx <= 0 && !(missing && list.length && missing > Math.min(...list));
   el.next.disabled = !list.length || (idx >= 0 ? idx >= list.length - 1 : !(missing && missing < Math.max(...list)));
@@ -680,6 +754,21 @@ function fillSiblings(list, currentId) {
   el.sibWrap.hidden = sibs.length < 2;
   el.sib.replaceChildren(...sibs.map((x) => node('option', { value: x.id }, x.label)));
   if (sibs.some((x) => x.id === currentId)) el.sib.value = currentId;
+}
+
+/** Status chip and one meta line in the tournament card (only facts the page itself shows). */
+function setHero(d, view, round) {
+  const chip = (txt, live) => { el.tStatus.hidden = !txt; el.tStatus.textContent = txt; el.tStatus.classList.toggle('live', !!live); };
+  const meta = [];
+  if (d?.rounds?.length) meta.push(`${d.rounds.length} round${d.rounds.length === 1 ? '' : 's'} published`);
+  if (!d) { chip(''); el.tMeta.textContent = ''; return; }
+  if (view === 'pairings' && d.boards) {
+    const pending = d.boards.filter((b) => b.kind === 'pending').length;
+    chip(pending ? `Round ${round} · ${pending} to finish` : `Round ${round} · complete`, pending > 0);
+    meta.push(`${d.boards.length} boards`);
+  } else if (view === 'ranking') chip(`After round ${round}`);
+  else chip('');
+  el.tMeta.textContent = meta.join(' · ');
 }
 
 const sourceHref = (id, round, view) => (view === 'details' ? buildDetailsUrl(id) : buildSourceUrl(id, round, view));
@@ -733,6 +822,7 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
     data = d;
     el.name.textContent = d.tournament.name || id;
     if (player || compare) {
+      setHero(null);
       document.title = compare
         ? `${d.a.player.name} vs ${d.b.player.name} · ${d.tournament.name || id} · Chess Knight`
         : `${d.player.name} · ${d.tournament.name || id} · Chess Knight`;
@@ -745,6 +835,7 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
     document.title = `${d.tournament.name || id} · ${view === 'ranking' ? `Ranking after ${round}` : view === 'details' ? 'Details' : `Round ${round}`} · Chess Knight`;
     fillRounds(d.rounds, round);
     fillSiblings(d.siblings, id);
+    setHero(d, view, round);
     el.filterWrap.hidden = view === 'details';
     renderBoards();
     el.retrieved.textContent = `Data retrieved from Chess-Results at ${new Date(d.retrievedAt).toLocaleString()}. This is when this site fetched it, not when results were published.${d.sourceNote ? ` ${d.sourceNote}.` : ''}`;
@@ -755,6 +846,7 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
       return load(id, fallbackRound, view, { url: 'replace', focus, fallbackRound: null });
     }
     data = null;
+    setHero(null);
     const t = e.data?.tournament;
     el.name.textContent = t?.name || id;
     if (e.data?.siblings && !player && !compare) fillSiblings(e.data.siblings, id);
@@ -843,12 +935,17 @@ function resetSearchFields() {
 resetSearchFields();
 adv.reset.addEventListener('click', () => { resetSearchFields(); adv.list.replaceChildren(); adv.status.textContent = ''; });
 
+/** The search list sometimes runs an organiser note into the (already shortened) name: "… BLITZOrganised by". */
+function cleanTournamentName(name) {
+  return String(name || '').replace(/(?:organi[sz]\w*|presented)(?:\s+b\w*)?\s*$/i, '').replace(/[\s\-–,:]+$/, '').trim();
+}
+
 /**
  * The source cuts long names, so sibling tournaments (e.g. Under 9 / Under 11 events) can look identical.
  * Append the first detail that tells duplicates apart: time control, then dates, then size, then the ID.
  */
 function disambiguate(list) {
-  const base = list.map((t) => (t.name || t.id).trim());
+  const base = list.map((t) => cleanTournamentName(t.name) || t.id);
   const out = base.slice();
   const dupes = () => { const c = new Map(); out.forEach((n) => c.set(n, (c.get(n) || 0) + 1)); return (i) => c.get(out[i]) > 1; };
   const steps = [
@@ -866,6 +963,26 @@ function disambiguate(list) {
     });
   }
   return out;
+}
+
+/** A short category tag from a tournament name (time control or section), when the name states one. */
+function categoryOf(name) {
+  const n = String(name || '');
+  const br = /^\s*\[([^\]]{1,16})\]/.exec(n);
+  if (br) {
+    const inner = br[1].trim();
+    const k = /blitz|rapid|classical|standard/i.exec(inner);
+    const u = /(?:u|under)[\s-]?(\d{1,2})|below\s*\d+/i.exec(inner);
+    return { kind: k ? (k[0].toLowerCase() === 'standard' ? 'classical' : k[0].toLowerCase()) : u && u[1] ? 'age' : 'open',
+      label: u && u[1] ? `U-${u[1]}` : inner.toUpperCase() };
+  }
+  const m = /\b(blitz|rapid|classical|standard)/i.exec(n);
+  if (m) return { kind: m[1].toLowerCase() === 'standard' ? 'classical' : m[1].toLowerCase(), label: m[1].toUpperCase() };
+  const u = /\b(?:u|under)[\s-]?(\d{1,2})\b/i.exec(n);
+  if (u) return { kind: 'age', label: `U-${u[1]}` };
+  const o = /\b(open|women|girls|boys|veterans?|seniors?)\b/i.exec(n);
+  if (o) return { kind: 'open', label: o[1].toUpperCase() };
+  return null;
 }
 
 let searchCtl = null;
@@ -891,17 +1008,18 @@ async function runSearch() {
       const li = document.createElement('li');
       const b = document.createElement('button');
       b.type = 'button'; b.className = 's-item';
-      const title = document.createElement('span'); title.className = 's-title'; title.textContent = labels[i];
+      const end = /^\d{4}-\d{2}-\d{2}$/.test(t.to || '') ? new Date(`${t.to}T00:00:00Z`) : null;
+      const date = node('span', { class: 's-date', 'aria-hidden': 'true' },
+        node('span', { class: 'mon' }, end ? end.toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' }).toUpperCase() : '—'),
+        node('span', { class: 'day' }, end ? String(end.getUTCDate()) : ''));
+      const cat = categoryOf(t.name);
       const when = t.from && t.to && t.from !== t.to ? `${fmtDate(t.from)} – ${fmtDate(t.to)}` : fmtDate(t.to || t.from);
-      const meta = document.createElement('span'); meta.className = 's-meta';
-      meta.textContent = [when, t.location].filter(Boolean).join(' · ');
-      const chips = document.createElement('span'); chips.className = 's-chips';
-      for (const c of [t.state, Number(t.rounds) > 0 ? `${t.rounds} rounds` : '', Number(t.players) > 0 ? `${t.players} players` : '']) {
-        if (!c) continue;
-        const chip = document.createElement('span'); chip.className = 's-chip'; chip.textContent = c; chips.append(chip);
-      }
+      const body = node('span', { class: 's-body' },
+        node('span', { class: 's-title' }, cat ? node('span', { class: `s-tag t-${cat.kind}` }, cat.label) : '', node('span', { class: 's-name' }, labels[i])),
+        node('span', { class: 's-meta' }, [when, t.location].filter(Boolean).join(' · ')),
+        node('span', { class: 's-meta' }, [t.state, Number(t.rounds) > 0 ? `${t.rounds} rounds` : '', Number(t.players) > 0 ? `${t.players} players` : ''].filter(Boolean).join(' · ')));
+      b.append(date, body, icon('m9 6 6 6-6 6'));
       b.title = t.id;
-      b.append(title, meta, chips);
       b.addEventListener('click', () => { formOpen = false; syncForm(); el.input.value = t.id; load(t.id, 1, 'pairings', { url: 'push', focus: true }); });
       li.append(b);
       adv.list.append(li);
@@ -926,6 +1044,11 @@ el.form.addEventListener('submit', (ev) => {
   }
   formOpen = false; syncForm();
   load(parsed.id, parsed.round ?? 1, current.view, { url: 'push', focus: true });
+});
+el.pills.addEventListener('click', (ev) => {
+  const b = ev.target.closest('button[data-round]');
+  const r = b && parseRound(b.dataset.round);
+  if (r && current.tournament && r !== current.round) load(current.tournament, r, current.view, { url: 'push' });
 });
 el.select.addEventListener('change', () => {
   const r = parseRound(el.select.value);

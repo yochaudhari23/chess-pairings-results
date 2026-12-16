@@ -12,5 +12,8 @@
   },
   "devDependencies": {
     "vite": "^7.0.0"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1"
   }
 }
