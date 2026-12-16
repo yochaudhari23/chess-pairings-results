@@ -56,7 +56,7 @@
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; min-height: 100vh; background: var(--background); color: var(--foreground); font: 1rem/1.45 var(--font); overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; }
-main, header.site, footer.site { max-width: 60rem; margin: 0 auto; padding-inline: 1rem; }
+main, header.site { max-width: 60rem; margin: 0 auto; padding-inline: 1rem; }
 a { color: var(--link); text-underline-offset: 3px; }
 h1, h2, h3 { margin: 0; }
 .sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -143,15 +143,14 @@ h1 { font-family: var(--font-num); font-weight: 700; font-size: 1.5rem; line-hei
 .view-tabs button[aria-pressed="true"] { color: var(--accent-text); font-weight: 700; }
 @media (max-width: 719.98px) {
   .view-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--nav); border-top: 1px solid var(--border); padding: .375rem .5rem calc(.5rem + env(safe-area-inset-bottom)); }
-  body:has(#view:not([hidden])) main { padding-bottom: 5rem; }
-  body:has(#view:not([hidden])) footer.site { padding-bottom: 6rem; }
+  main { padding-bottom: 6rem; }
 }
 @media (min-width: 720px) {
-  .view-tabs { display: inline-flex; gap: .25rem; margin-top: 1rem; padding: .25rem; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg); }
+  main { padding-bottom: 2.5rem; }
+  .view-tabs { display: inline-flex; gap: .25rem; margin: .25rem 0 .5rem; padding: .25rem; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg); }
   .view-tabs button { flex-direction: row; gap: .4rem; min-height: 2.5rem; padding: .25rem 1rem; font-size: .875rem; font-weight: 600; color: var(--muted-foreground); }
   .view-tabs button[aria-pressed="true"] { background: var(--accent); color: var(--accent-foreground); }
   .view-tabs .ic { width: 18px; height: 18px; }
-  .view-tabs .tab-find { display: none; }
 }
 
 /* ---------- round pills ---------- */
@@ -384,7 +383,6 @@ dl.facts { margin: .5rem 0 0; display: grid; grid-template-columns: fit-content(
 .t-blitz { background: #E8976A; } .t-rapid { background: #8DBEDD; } .t-classical { background: #D9A441; } .t-age { background: #A9C98C; } .t-open { background: #CFC8BD; }
 .s-meta { font-size: .75rem; color: var(--muted-foreground); }
 
-footer.site { color: var(--muted-foreground); font-size: .75rem; padding-block: 1.5rem 2rem; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
 @media (min-width: 720px) {
   header.site { padding-block: 1.25rem .75rem; }
@@ -403,3 +401,12 @@ footer.site { color: var(--muted-foreground); font-size: .75rem; padding-block: 
 @media (min-width: 720px) { .name-more { display: none; } }
 .clear-btn { flex: none; white-space: nowrap; }
 .filter-box input { flex: 1 1 auto; }
+
+/* Players list */
+.player-row { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: .75rem; align-items: center; padding: .55rem .875rem; border-top: 1px solid var(--border); }
+.player-row:first-child { border-top: 0; }
+.player-row .nm { min-width: 0; font-size: .875rem; font-weight: 600; }
+.player-row .note { font-size: .75rem; font-weight: 400; }
+.mini-avatar { width: 2.25rem; height: 2.25rem; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: var(--card-2); color: var(--accent-text); font-family: var(--font-num); font-weight: 700; font-size: 1rem; }
+@media (min-width: 900px) { .players-list.rank-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .players-list .player-row:nth-child(2) { border-top: 0; } }
+#retrieved { text-align: center; font-size: .75rem; margin: 1rem 0 0; }

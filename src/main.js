@@ -16,13 +16,14 @@ const el = {
   results: $('results'), filterWrap: $('filter-wrap'), filter: $('filter'), clearFilter: $('clear-filter'),
   status: $('status'), list: $('board-list'), retrieved: $('retrieved'),
   change: $('change-tournament'), back: $('back-to-list'), backLabel: $('back-label'), roundNav: $('round-nav'),
-  pills: $('round-pills'), tStatus: $('t-status'), tMeta: $('t-meta'), tabFind: $('tab-find'),
+  pills: $('round-pills'), tStatus: $('t-status'), tMeta: $('t-meta'),
 };
 
 // After a tournament has loaded the ID form folds away behind one "Load another tournament" button.
 let formOpen = false;
 function syncForm() {
   const loaded = !el.view.hidden;
+  $('page-tabs').hidden = !loaded;
   el.form.hidden = loaded && !formOpen;
   el.change.hidden = !loaded || formOpen;
 }
@@ -44,7 +45,6 @@ nameMore.addEventListener('click', () => {
 });
 function openFinder() { formOpen = true; syncForm(); el.form.scrollIntoView({ block: 'start' }); el.input.focus(); el.input.select(); }
 el.change.addEventListener('click', openFinder);
-el.tabFind.addEventListener('click', openFinder);
 
 // ---------- theme (light / dark) ----------
 const themeBtn = $('theme-toggle');
@@ -58,7 +58,9 @@ function applyTheme(t, save) {
 applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark', false);
 themeBtn.addEventListener('click', () => applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true));
 
-const VIEWS = ['pairings', 'ranking', 'details'];
+const VIEWS = ['pairings', 'ranking', 'players', 'details'];
+// The players list is read from the ranking page (it lists every player with number, rating and federation).
+const apiView = (view) => (view === 'players' ? 'ranking' : view);
 let current = { tournament: null, round: 1, view: 'pairings', player: null, compare: null };
 let data = null; // last successful payload for the current view
 let rounds = [];
@@ -288,6 +290,27 @@ function renderRanking(q) {
       ? node('td', {}, playerName(r[i], r.meta, { rating: false }))
       : node(isRk(i) ? 'th' : 'td', isRk(i) ? { scope: 'row', class: 'n' } : { class: 'n' }, cell(r, i)))))))));
   el.list.append(cards, table);
+}
+
+/** Every player in the tournament, A–Z, each linking to their profile. */
+function renderPlayers(q) {
+  const col = (re) => data.columns.findIndex((c) => re.test(c.label.trim()));
+  const iRtg = col(/^(rtg|elo|rating)\.?$/i);
+  const iFed = col(/^(fed|fide)\.?$/i);
+  const iPts = col(/^pts\.?$/i);
+  const all = data.rows.map((r, i) => ({ r, meta: data.meta?.[i] ?? null }))
+    .sort((x, y) => norm(x.r[data.nameCol] || '').localeCompare(norm(y.r[data.nameCol] || '')));
+  const list = q ? all.filter((x) => norm(x.r[data.nameCol]).includes(q)) : all;
+  setStatus(q ? `Showing ${list.length} of ${all.length} players for “${filterValue()}”.` : `${all.length} players, A–Z. Tap a name for their games.`, list.length || !q ? '' : 'warn');
+  if (!list.length) return;
+  el.list.append(node('ul', { class: 'cards rank-cards players-list', 'aria-label': 'Players' }, ...list.map(({ r, meta }) => {
+    const rtg = iRtg >= 0 && !/^0?$/.test(r[iRtg] || '') ? r[iRtg] : 'Unrated';
+    const bits = [rtg, iFed >= 0 ? r[iFed] : '', iPts >= 0 && r[iPts] ? `${r[iPts]} ${r[iPts] === '1' ? 'pt' : 'pts'}` : ''].filter(Boolean).join(' · ');
+    const initials = String(r[data.nameCol] || '').replace(/,/g, ' ').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+    return node('li', { class: 'player-row' },
+      node('span', { class: 'mini-avatar', 'aria-hidden': 'true' }, initials || '?'),
+      node('div', { class: 'nm' }, playerName(r[data.nameCol], meta ? { ...meta, rating: '' } : meta, { rating: false }), node('div', { class: 'note' }, bits)));
+  })));
 }
 
 const PLAYER_KIND = { pending: 'Pending', bye: 'Bye', forfeit: 'Forfeit', other: 'Special result' };
@@ -739,7 +762,7 @@ function renderBoards() {
   if (current.compare) return data.a ? renderCompare() : undefined;
   if (current.player) return renderPlayer();
   const q = norm(filterValue());
-  (current.view === 'ranking' ? renderRanking : current.view === 'details' ? renderDetails : renderPairings)(q);
+  ({ ranking: renderRanking, players: renderPlayers, details: renderDetails }[current.view] ?? renderPairings)(q);
 }
 
 function fillRounds(list, selected, missing) {
@@ -771,6 +794,13 @@ function fillSiblings(list, currentId) {
   if (sibs.some((x) => x.id === currentId)) el.sib.value = currentId;
 }
 
+/** "Last updated" = when this app fetched the page from Chess-Results (the tooltip says so). */
+function showUpdated(at) {
+  const t = new Date(at);
+  el.retrieved.textContent = Number.isNaN(t.getTime()) ? '' : `Last updated: ${t.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`;
+  el.retrieved.title = 'When Chess Knight last fetched this page from Chess-Results';
+}
+
 /** Status chip and one meta line in the tournament card (only facts the page itself shows). */
 function setHero(d, view, round) {
   const chip = (txt, live) => { el.tStatus.hidden = !txt; el.tStatus.textContent = txt; el.tStatus.classList.toggle('live', !!live); };
@@ -786,18 +816,18 @@ function setHero(d, view, round) {
   el.tMeta.textContent = meta.join(' · ');
 }
 
-const sourceHref = (id, round, view) => (view === 'details' ? buildDetailsUrl(id) : buildSourceUrl(id, round, view));
+const sourceHref = (id, round, view) => (view === 'details' ? buildDetailsUrl(id) : buildSourceUrl(id, round, apiView(view)));
 
 function updateChrome(id, round, view, player, compare) {
   const sub = !!(player || compare);
   el.view.hidden = false;
   el.source.href = player ? buildPlayerUrl(id, player) : sourceHref(id, round, compare ? 'pairings' : view);
   el.copyStatus.textContent = '';
-  for (const t of el.tabs) t.setAttribute('aria-pressed', String(!sub && t.dataset.view === view));
+  for (const t of el.tabs) t.setAttribute('aria-pressed', String(sub ? t.dataset.view === 'players' : t.dataset.view === view));
   // On a profile or comparison the round and tournament pickers don't apply; offer a way back instead.
-  el.roundNav.hidden = sub || view === 'details';
+  el.roundNav.hidden = sub || view === 'details' || view === 'players';
   el.back.hidden = !sub;
-  el.backLabel.replaceChildren('Back', node('span', { class: 'more' }, ` to ${view === 'ranking' ? 'ranking after' : 'round'} ${round}`));
+  el.backLabel.replaceChildren('Back', node('span', { class: 'more' }, view === 'players' ? ' to players' : view === 'details' ? ' to details' : ` to ${view === 'ranking' ? 'standings after' : 'round'} ${round}`));
   if (sub) el.sibWrap.hidden = true;
 }
 
@@ -818,7 +848,7 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
   // Leaving a comparison stops its background checks of other tournaments.
   if (ch && ch.key !== compareKey(id, compare)) ch.ctrl?.abort();
   document.title = compare ? `Compare players ${compare.a} and ${compare.b} · ${id} · Chess Knight`
-    : player ? `Player ${player} · ${id} · Chess Knight` : `${view === 'ranking' ? 'Ranking' : view === 'details' ? 'Details' : 'Round'}${view === 'details' ? '' : ` ${round}`} · ${id} · Chess Knight`;
+    : player ? `Player ${player} · ${id} · Chess Knight` : `${view === 'ranking' ? 'Standings' : view === 'players' ? 'Players' : view === 'details' ? 'Details' : 'Round'}${view === 'details' || view === 'players' ? '' : ` ${round}`} · ${id} · Chess Knight`;
   el.input.value = id;
   showTournamentError('');
   updateChrome(id, round, view, player, compare);
@@ -829,10 +859,10 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
   el.retrieved.textContent = '';
   el.filterWrap.hidden = true;
   el.refresh.disabled = true;
-  setStatus(compare ? 'Loading both players…' : player ? 'Loading player…' : view === 'ranking' ? 'Loading ranking…' : view === 'details' ? 'Loading details…' : 'Loading pairings…');
+  setStatus(compare ? 'Loading both players…' : player ? 'Loading player…' : view === 'ranking' ? 'Loading standings…' : view === 'players' ? 'Loading players…' : view === 'details' ? 'Loading details…' : 'Loading pairings…');
 
   try {
-    const d = compare ? await fetchPair(id, compare, controller.signal) : await fetchData(player ? 'player' : view, id, player ?? round, controller.signal);
+    const d = compare ? await fetchPair(id, compare, controller.signal) : await fetchData(player ? 'player' : apiView(view), id, player ?? round, controller.signal);
     if (mine !== seq) return;
     data = d;
     el.name.textContent = d.tournament.name || id;
@@ -844,16 +874,16 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
       renderBoards();
       if (compare) loadCompareHistory(id, compare);
       else loadPlayerTournaments(id, player);
-      el.retrieved.textContent = `Data retrieved from Chess-Results at ${new Date(d.retrievedAt).toLocaleString()}. This is when this site fetched it, not when results were published.${d.sourceNote ? ` ${d.sourceNote}.` : ''}`;
+      showUpdated(d.retrievedAt);
       return;
     }
-    document.title = `${d.tournament.name || id} · ${view === 'ranking' ? `Ranking after ${round}` : view === 'details' ? 'Details' : `Round ${round}`} · Chess Knight`;
+    document.title = `${d.tournament.name || id} · ${view === 'ranking' ? `Standings after ${round}` : view === 'players' ? 'Players' : view === 'details' ? 'Details' : `Round ${round}`} · Chess Knight`;
     fillRounds(d.rounds, round);
     fillSiblings(d.siblings, id);
     setHero(d, view, round);
     el.filterWrap.hidden = view === 'details';
     renderBoards();
-    el.retrieved.textContent = `Data retrieved from Chess-Results at ${new Date(d.retrievedAt).toLocaleString()}. This is when this site fetched it, not when results were published.${d.sourceNote ? ` ${d.sourceNote}.` : ''}`;
+    showUpdated(d.retrievedAt);
   } catch (e) {
     if (e?.name === 'AbortError' || mine !== seq) return;
     const code = e instanceof ApiError ? e.code : 'upstream_error';

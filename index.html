@@ -27,6 +27,12 @@
   </header>
 
   <main>
+    <nav id="page-tabs" class="view-tabs" aria-label="Page" hidden>
+      <button type="button" id="tab-pairings" data-view="pairings"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M8 21h10M9 17h8l-1-5 2-2-3-5-4 1-4 4 2 1-2 3z'/></svg><span>Pairings</span></button>
+      <button type="button" id="tab-ranking" data-view="ranking"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4'/></svg><span>Standings</span></button>
+      <button type="button" id="tab-players" data-view="players"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx='12' cy='6' r='3'/><path d='M9 11h6l1 6H8zM6 21h12'/></svg><span>Players</span></button>
+      <button type="button" id="tab-details" data-view="details"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx='12' cy='12' r='9'/><path d='M12 11v6M12 7.5v.5'/></svg><span>Info</span></button>
+    </nav>
     <form id="tournament-form" class="panel" novalidate>
       <h2 class="form-title">Find a tournament</h2>
       <label for="tournament-input">Chess-Results tournament link or ID</label>
@@ -80,12 +86,6 @@
       </div>
       <p id="copy-status" class="hint" role="status"></p>
 
-      <nav class="view-tabs" aria-label="Page">
-        <button type="button" id="tab-pairings" data-view="pairings"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M8 21h10M9 17h8l-1-5 2-2-3-5-4 1-4 4 2 1-2 3z'/></svg><span>Pairings</span></button>
-        <button type="button" id="tab-ranking" data-view="ranking"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4'/></svg><span>Standings</span></button>
-        <button type="button" id="tab-details" data-view="details"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx='12' cy='12' r='9'/><path d='M12 11v6M12 7.5v.5'/></svg><span>Info</span></button>
-        <button type="button" id="tab-find" class="tab-find"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx='11' cy='11' r='7'/><path d='m20 20-3.5-3.5'/></svg><span>Find</span></button>
-      </nav>
 
       <div class="controls" role="group" aria-label="Round">
         <button type="button" id="back-to-list" class="back-btn" hidden><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='m15 18-6-6 6-6'/></svg><span id="back-label">Back</span></button>
@@ -114,8 +114,5 @@
     </section>
   </main>
 
-  <footer class="site">
-    <p>Data is read from <a href="https://chess-results.com" rel="noopener noreferrer">Chess-Results</a>. This is an unofficial viewer; always check the original page for official results.</p>
-  </footer>
 </body>
 </html>
