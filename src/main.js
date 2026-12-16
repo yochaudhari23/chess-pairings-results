@@ -11,7 +11,7 @@ const $ = (id) => document.getElementById(id);
 const el = {
   form: $('tournament-form'), input: $('tournament-input'), tErr: $('tournament-error'),
   view: $('view'), name: $('t-name'), select: $('round-select'), prev: $('prev'), next: $('next'),
-  sibWrap: $('sibling-wrap'), sib: $('sibling-select'), tabs: [...document.querySelectorAll('.view-tabs button')],
+  sibWrap: $('sibling-wrap'), sib: $('sibling-select'), tabs: [...document.querySelectorAll('.view-tabs button[data-view]')],
   refresh: $('refresh'), copy: $('copy'), copyStatus: $('copy-status'), source: $('source-link'),
   results: $('results'), filterWrap: $('filter-wrap'), filter: $('filter'), clearFilter: $('clear-filter'),
   status: $('status'), list: $('board-list'), retrieved: $('retrieved'),
@@ -27,6 +27,21 @@ function syncForm() {
   el.change.hidden = !loaded || formOpen;
 }
 new MutationObserver(syncForm).observe(el.view, { attributes: true, attributeFilter: ['hidden'] });
+
+// Long tournament names are cut to two lines on phones; a button shows the rest.
+const nameMore = $('t-more');
+function syncNameClamp() {
+  el.name.classList.remove('open');
+  nameMore.setAttribute('aria-expanded', 'false');
+  nameMore.textContent = 'Show full name';
+  requestAnimationFrame(() => { nameMore.hidden = el.name.scrollHeight <= el.name.clientHeight + 2; });
+}
+new MutationObserver(syncNameClamp).observe(el.name, { childList: true, characterData: true, subtree: true });
+nameMore.addEventListener('click', () => {
+  const open = el.name.classList.toggle('open');
+  nameMore.setAttribute('aria-expanded', String(open));
+  nameMore.textContent = open ? 'Show less' : 'Show full name';
+});
 function openFinder() { formOpen = true; syncForm(); el.form.scrollIntoView({ block: 'start' }); el.input.focus(); el.input.select(); }
 el.change.addEventListener('click', openFinder);
 el.tabFind.addEventListener('click', openFinder);
