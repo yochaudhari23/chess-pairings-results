@@ -55,6 +55,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
+html, body { overflow-x: clip; max-width: 100%; }
 body { margin: 0; min-height: 100vh; background: var(--background); color: var(--foreground); font: 1rem/1.45 var(--font); overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; }
 main, header.site { max-width: 60rem; margin: 0 auto; padding-inline: 1rem; }
 a { color: var(--link); text-underline-offset: 3px; }
@@ -104,7 +105,7 @@ header.site { padding-block: .875rem .5rem; }
 .brand { display: flex; align-items: center; gap: .625rem; }
 .logo { flex: none; width: 2.5rem; height: 2.5rem; padding: .2rem; border-radius: 10px; background: #22201E; object-fit: contain; }
 .brand-text { flex: 1 1 0; min-width: 0; }
-h1 { font-family: var(--font-num); font-weight: 700; font-size: 1.5rem; line-height: 1; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
+h1 { font-family: var(--font-num); font-weight: 700; font-size: 1.5rem; line-height: 1; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sub { margin: .2rem 0 0; color: var(--muted-foreground); font-size: .75rem; }
 .hdr-actions { display: flex; gap: .5rem; }
 #theme-toggle .moon { display: none; }
@@ -142,8 +143,12 @@ h1 { font-family: var(--font-num); font-weight: 700; font-size: 1.5rem; line-hei
 .view-tabs button { flex-direction: column; gap: .2rem; min-height: 3rem; padding: .25rem; font-size: .6875rem; font-weight: 500; background: none; color: var(--muted-foreground); border: 0; border-radius: var(--r-md); }
 .view-tabs button[aria-pressed="true"] { color: var(--accent-text); font-weight: 700; }
 @media (max-width: 719.98px) {
-  .view-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--nav); border-top: 1px solid var(--border); padding: .375rem .5rem calc(.5rem + env(safe-area-inset-bottom)); }
-  main { padding-bottom: 6rem; }
+  /* The bar is the last item of <main> and sticks to the bottom of the screen (sticky, not fixed:
+     Android browsers can drop fixed bars when the page is zoomed or wider than the screen). */
+  main { display: flex; flex-direction: column; min-height: calc(100vh - 4.5rem); min-height: calc(100dvh - 4.5rem); }
+  main > * { min-width: 0; }
+  #results { flex: 1 0 auto; }
+  .view-tabs { order: 99; position: sticky; bottom: 0; z-index: 20; margin: .75rem -1rem 0; background: var(--nav); border-top: 1px solid var(--border); padding: .375rem .5rem calc(.5rem + env(safe-area-inset-bottom)); }
 }
 @media (min-width: 720px) {
   main { padding-bottom: 2.5rem; }
