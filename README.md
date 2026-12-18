@@ -88,3 +88,6 @@ No credentials are stored in this repo; `wrangler login` keeps them locally.
 
 - Cache is per Worker isolate, so a result can be up to ~60 s old; "Refresh Results" re-requests within that bound.
 - "Data retrieved" is when the Worker fetched the page, not when the result was officially published. The source's own "last update" text is shown separately when present.
+
+### Finished tournaments ("Show tournament details")
+Chess-Results shows tournaments that ended more than 5 days ago only after a visitor presses its "Show tournament details" button. The Worker never presses it on its own: it answers `details_hidden`, and the app shows the same button. Only after the person presses it does the app add `shown=1` for that tournament (remembered for the browser session, like the source's own session), and the Worker then submits that one button press for the page being viewed. Such pages are cached for 30 minutes, since finished results don't change.

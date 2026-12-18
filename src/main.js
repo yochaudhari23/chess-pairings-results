@@ -4,7 +4,7 @@ import './style.css';
 import { normalizeTournamentId, parseRound, parseTournamentInput, parsePlayerNo, parseComparePair } from '../shared/ids.js';
 import { buildSourceUrl, buildPlayerUrl, buildDetailsUrl, fideProfileUrl, PLAYER_SEARCH_URL } from '../shared/source.js';
 import { recordFromGames, meetingsIn, headToHead, formatScore, eloExpected, sharedTournaments, sourceNumber, ratingNumber } from '../shared/compare.js';
-import { fetchData, searchTournaments, ApiError } from './api.js';
+import { fetchData, searchTournaments, ApiError, markDetailsShown } from './api.js';
 import { SEARCH_DEFAULTS, validateSearch } from '../shared/search.js';
 
 const $ = (id) => document.getElementById(id);
@@ -904,6 +904,13 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
     if (code === 'unsupported_format') msg = `Unsupported tournament format. ${msg}`;
     if (code === 'tournament_not_found') { el.view.hidden = true; showTournamentError(msg); setStatus(''); }
     else setStatus(msg, tone);
+    if (code === 'details_hidden') {
+      // Same button as on Chess-Results; pressing it here is the person's own request to see the details.
+      const btn = node('button', { type: 'button', class: 'primary show-details' }, 'Show tournament details');
+      btn.addEventListener('click', () => { markDetailsShown(id); load(id, round, view, { url: 'none', player, compare, focus: true }); });
+      el.list.replaceChildren(node('div', { class: 'gate' },
+        node('p', { class: 'note' }, 'Chess-Results keeps finished tournaments (ended more than 5 days ago) behind this button to reduce automatic scanning. Press it once to load this tournament for your visit.'), btn));
+    }
   } finally {
     if (mine === seq) el.refresh.disabled = false;
     if (focus && mine === seq) el.results.focus({ preventScroll: false });

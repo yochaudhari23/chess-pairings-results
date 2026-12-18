@@ -10,6 +10,15 @@ export class ApiError extends Error {
   }
 }
 
+// Tournaments for which the person pressed "Show tournament details" in this browser session
+// (Chess-Results remembers that press for the visit too). Only then may the service press it upstream.
+const SHOWN_KEY = 'shownTournaments';
+const shown = new Set((() => { try { return JSON.parse(sessionStorage.getItem(SHOWN_KEY) || '[]'); } catch { return []; } })());
+export function markDetailsShown(id) {
+  shown.add(id);
+  try { sessionStorage.setItem(SHOWN_KEY, JSON.stringify([...shown])); } catch { /* storage unavailable */ }
+}
+
 const PARAM = {
   pairings: ['round', parseRound], details: ['round', parseRound], ranking: ['round', parseRound],
   player: ['player', parsePlayerNo], 'player-tournaments': ['player', parsePlayerNo],
@@ -28,7 +37,7 @@ export async function fetchData(view, tournament, n, signal) {
 
   let res;
   try {
-    res = await fetch(`${API_BASE}/api/${view}?tournament=${id}&${param}=${num}`, { signal, cache: 'no-cache', headers: { Accept: 'application/json' } });
+    res = await fetch(`${API_BASE}/api/${view}?tournament=${id}&${param}=${num}${shown.has(id) ? '&shown=1' : ''}`, { signal, cache: 'no-cache', headers: { Accept: 'application/json' } });
   } catch (e) {
     if (e?.name === 'AbortError') throw e;
     throw new ApiError('network', 'Could not reach the data service. Check your connection and try again.');

@@ -118,22 +118,40 @@ async function cached(key, compute) {
   return entry;
 }
 
+// Chess-Results shows finished tournaments (ended over 5 days ago) only after a visitor presses its
+// "Show tournament details" button. The Worker never presses it on its own: it reports the gate, and the
+// app offers the same button. Only when the person presses it there (the request then carries
+// `shown=1`) does the Worker submit that one button press for the page being viewed.
+const GATE_RE = /<input\b[^>]*\bname="cb_alleDetails"/i;
+
+async function pressShowDetails(url, first) {
+  const body = new URLSearchParams(parseSearchForm(first.html));
+  body.set('cb_alleDetails', 'Show tournament details');
+  const r = await fetchUpstream(url, {
+    method: 'POST',
+    body: body.toString(),
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: url, ...(first.cookies ? { Cookie: first.cookies } : {}) },
+  });
+  if (GATE_RE.test(r.html)) throw new PairingsError('upstream_error', 'Chess-Results did not show the tournament details. Try again later.');
+  return r.html;
+}
+
 /** Fetch + parse one Chess-Results page (pairings, ranking or player info). */
 function pageRoute(url, parse) {
-  return (id, n) => cached(`page:${url(id, n)}`, async () => {
+  return (id, n, shown = false) => cached(`page:${shown ? 'shown:' : ''}${url(id, n)}`, async () => {
     try {
-      const { html } = await fetchUpstream(url(id, n));
-      // Chess-Results now shows finished tournaments (ended over 5 days ago) only after a visitor presses
-      // its "Show tournament details" button. That is an access measure of the source, so it is reported,
-      // not worked around.
-      if (/<input\b[^>]*\bname="cb_alleDetails"/i.test(html)) {
-        const err = new PairingsError('details_hidden', 'Chess-Results shows this finished tournament only after you press “Show tournament details” on its own page, so it can’t be shown here. Use “Open on Chess-Results” to view it there.');
+      const first = await fetchUpstream(url(id, n));
+      let { html } = first;
+      const pressed = GATE_RE.test(html) && shown;
+      if (pressed) html = await pressShowDetails(url(id, n), first);
+      else if (GATE_RE.test(html)) {
+        const err = new PairingsError('details_hidden', 'Chess-Results shows this finished tournament only after you press “Show tournament details”, as on its own website.');
         const name = /<title>[^<]*?\s-\s+([^<]+?)\s*<\/title>/i.exec(html)?.[1];
         if (name) err.tournament = { name: decodeEntities(name) };
         throw err;
       }
       const data = parse(html, n);
-      return { status: 200, ttl: OK_TTL_MS, body: { ...data, tournament: { id, ...data.tournament }, siblings: withId(id, data.siblings), retrievedAt: new Date().toISOString() } };
+      return { status: 200, ttl: pressed ? 30 * 60_000 : OK_TTL_MS, body: { ...data, tournament: { id, ...data.tournament }, siblings: withId(id, data.siblings), retrievedAt: new Date().toISOString() } };
     } catch (e) {
       return failure(e, id);
     }
@@ -148,8 +166,8 @@ const SEARCH_TEXT_FIELDS = ['txt_nachname', 'txt_vorname', 'txt_verein', 'txt_id
  * The player's tournaments from the Chess-Results player database. The search terms come from the
  * player page (FIDE ID when there is one, otherwise the exact recorded name + federation), never from the client.
  */
-async function playerTournaments(id, n) {
-  const p = await playerPage(id, n);
+async function playerTournaments(id, n, shown = false) {
+  const p = await playerPage(id, n, shown);
   if (p.status !== 200) return { ...p, ttl: Math.min(p.ttl, ERR_TTL_MS) };
   const player = p.body.player;
   // Cache by search terms, so the same player opened from different tournaments costs one search.
@@ -291,7 +309,7 @@ export async function handle(request, env = {}) {
   if (!id) return json(request, env, 400, errBody('invalid_input', 'Tournament must look like tnr1550738.'));
   if (!n) return json(request, env, 400, errBody('invalid_input', route.invalid));
 
-  const r = await route.run(id, n);
+  const r = await route.run(id, n, url.searchParams.get('shown') === '1');
   const left = r.ttl ? Math.floor(Math.max(0, r.exp - Date.now()) / 1000) : 0;
   return json(request, env, r.status, r.body, Math.min(left, 60));
 }

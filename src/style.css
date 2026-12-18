@@ -415,3 +415,7 @@ dl.facts { margin: .5rem 0 0; display: grid; grid-template-columns: fit-content(
 .mini-avatar { width: 2.25rem; height: 2.25rem; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: var(--card-2); color: var(--accent-text); font-family: var(--font-num); font-weight: 700; font-size: 1rem; }
 @media (min-width: 900px) { .players-list.rank-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .players-list .player-row:nth-child(2) { border-top: 0; } }
 #retrieved { text-align: center; font-size: .75rem; margin: 1rem 0 0; }
+
+/* "Show tournament details" (finished tournaments, as on Chess-Results) */
+.gate { display: grid; gap: .75rem; justify-items: start; padding: 1rem; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-xl); }
+.gate .note { margin: 0; }
