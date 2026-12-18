@@ -834,6 +834,7 @@ function updateChrome(id, round, view, player, compare) {
 const MESSAGES = {
   tournament_not_found: ['err', 'Tournament not found. Check the ID or link and try again.'],
   not_published: ['warn', null],
+  details_hidden: ['warn', null],
   unsupported_format: ['warn', null],
   upstream_timeout: ['err', 'Chess-Results took too long to respond. Please try again in a moment.'],
   player_not_found: ['err', 'Player not found in this tournament.'],

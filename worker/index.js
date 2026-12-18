@@ -9,7 +9,7 @@ import { normalizeTournamentId, parseRound, parsePlayerNo } from '../shared/ids.
 import { validateSearch } from '../shared/search.js';
 import { buildSourceUrl, buildPlayerUrl, buildDetailsUrl, PLAYER_SEARCH_URL, TOURNAMENT_SEARCH_URL } from '../shared/source.js';
 import {
-  parsePairingsPage, parseRankingPage, parsePlayerPage, parseDetailsPage, parseTournamentSearch, parseSearchForm, parsePlayerSearch,
+  parsePairingsPage, parseRankingPage, parsePlayerPage, parseDetailsPage, parseTournamentSearch, parseSearchForm, parsePlayerSearch, decodeEntities,
   selectPlayerTournaments, nameSearchVariants, nameKey, PairingsError,
 } from '../shared/parser.js';
 
@@ -32,6 +32,7 @@ const STATUS = {
   player_not_found: 404,
   not_published: 404,
   unsupported_format: 422,
+  details_hidden: 403,
   upstream_error: 502,
   upstream_timeout: 504,
 };
@@ -122,6 +123,15 @@ function pageRoute(url, parse) {
   return (id, n) => cached(`page:${url(id, n)}`, async () => {
     try {
       const { html } = await fetchUpstream(url(id, n));
+      // Chess-Results now shows finished tournaments (ended over 5 days ago) only after a visitor presses
+      // its "Show tournament details" button. That is an access measure of the source, so it is reported,
+      // not worked around.
+      if (/<input\b[^>]*\bname="cb_alleDetails"/i.test(html)) {
+        const err = new PairingsError('details_hidden', 'Chess-Results shows this finished tournament only after you press “Show tournament details” on its own page, so it can’t be shown here. Use “Open on Chess-Results” to view it there.');
+        const name = /<title>[^<]*?\s-\s+([^<]+?)\s*<\/title>/i.exec(html)?.[1];
+        if (name) err.tournament = { name: decodeEntities(name) };
+        throw err;
+      }
       const data = parse(html, n);
       return { status: 200, ttl: OK_TTL_MS, body: { ...data, tournament: { id, ...data.tournament }, siblings: withId(id, data.siblings), retrievedAt: new Date().toISOString() } };
     } catch (e) {
