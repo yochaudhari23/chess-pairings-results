@@ -21,11 +21,15 @@ const el = {
 
 // After a tournament has loaded the ID form folds away behind one "Load another tournament" button.
 let formOpen = false;
+$('finder-close').addEventListener('click', () => { formOpen = false; syncForm(); el.change.focus(); });
 function syncForm() {
   const loaded = !el.view.hidden;
   $('page-tabs').hidden = !loaded;
   el.form.hidden = loaded && !formOpen;
   el.change.hidden = !loaded || formOpen;
+  $('finder-close').hidden = !loaded;
+  // The finder lists nearby tournaments as soon as it is shown (once per visit).
+  if (!el.form.hidden) queueMicrotask(autoSearch);
 }
 new MutationObserver(syncForm).observe(el.view, { attributes: true, attributeFilter: ['hidden'] });
 
@@ -1039,24 +1043,51 @@ function route(urlMode) {
 
 // ---------- advanced tournament search ----------
 const adv = {
-  box: $('adv'), name: $('s-name'), loc: $('s-location'), from: $('s-from'), to: $('s-to'),
+  box: $('adv'), chips: $('s-chips'), loc: $('s-location'), from: $('s-from'), to: $('s-to'),
   country: $('s-country'), state: $('s-state'), go: $('s-go'), reset: $('s-reset'), status: $('s-status'), list: $('s-results'),
 };
 const two = (n) => String(n).padStart(2, '0');
-/** First and last day of the current month, in the visitor's local time. */
-function currentMonthRange() {
+const isoDay = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+/** Tournaments ending from 15 days ago to 15 days ahead, in the visitor's local time. */
+function defaultDateRange() {
   const now = new Date();
-  const y = now.getFullYear(), m = now.getMonth();
-  return { from: `${y}-${two(m + 1)}-01`, to: `${y}-${two(m + 1)}-${two(new Date(y, m + 1, 0).getDate())}` };
+  const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+  return { from: isoDay(new Date(y, m, d - 15)), to: isoDay(new Date(y, m, d + 15)) };
 }
 function resetSearchFields() {
-  const r = currentMonthRange();
-  adv.name.value = ''; adv.loc.value = '';
+  const r = defaultDateRange();
+  adv.loc.value = '';
   adv.from.value = r.from; adv.to.value = r.to;
   adv.country.value = SEARCH_DEFAULTS.country; adv.state.value = SEARCH_DEFAULTS.state;
 }
-resetSearchFields();
-adv.reset.addEventListener('click', () => { resetSearchFields(); adv.list.replaceChildren(); adv.status.textContent = ''; });
+
+const COUNTRY_NAMES = { IND: 'India', USA: 'USA', ENG: 'England', GER: 'Germany', FRA: 'France', ESP: 'Spain', UAE: 'UAE', SGP: 'Singapore' };
+const shortDay = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
+/** One chip per filter: filled when it has a value, dashed "+ …" when it does not. Tapping a chip opens the filter fields. */
+function renderChips() {
+  const from = shortDay(adv.from.value), to = shortDay(adv.to.value);
+  const country = adv.country.value.trim().toUpperCase();
+  const chips = [
+    ['s-from', from || to ? `Ends ${from || '…'} – ${to || '…'}` : '', 'Dates'],
+    ['s-country', country ? COUNTRY_NAMES[country] || country : '', 'Country'],
+    ...(!country || country === 'IND' ? [['s-state', adv.state.value.trim(), 'State']] : []),
+    ['s-location', adv.loc.value.trim(), 'Location'],
+  ];
+  adv.chips.replaceChildren(...chips.map(([field, value, label]) => node('button', {
+    type: 'button', class: `s-chip${value ? ' on' : ''}`, 'data-field': field, 'aria-expanded': String(!adv.box.hidden), 'aria-controls': 'adv',
+    'aria-label': value ? `${label}: ${value}. Change filters` : `Add ${label.toLowerCase()} filter`,
+  }, value || `+ ${label}`)));
+}
+adv.chips.addEventListener('click', (ev) => {
+  const c = ev.target.closest('button[data-field]');
+  if (!c) return;
+  adv.box.hidden = false; renderChips();
+  $(c.dataset.field).focus();
+});
+resetSearchFields(); renderChips();
+adv.reset.addEventListener('click', () => { resetSearchFields(); renderChips(); });
+let searchedOnce = false;
+function autoSearch() { if (!searchedOnce && !el.form.hidden) runSearch(); }
 
 /** The search list sometimes runs an organiser note into the (already shortened) name: "… BLITZOrganised by". */
 function cleanTournamentName(name) {
@@ -1110,7 +1141,9 @@ function categoryOf(name) {
 
 let searchCtl = null;
 async function runSearch() {
-  const v = validateSearch({ name: adv.name.value, location: adv.loc.value, from: adv.from.value, to: adv.to.value, country: adv.country.value, state: adv.state.value });
+  searchedOnce = true;
+  const name = parseTournamentInput(el.input.value) ? '' : el.input.value;
+  const v = validateSearch({ name, location: adv.loc.value, from: adv.from.value, to: adv.to.value, country: adv.country.value, state: adv.state.value });
   adv.list.replaceChildren();
   if (!v.ok) { adv.status.textContent = v.message; return; }
   searchCtl?.abort();
@@ -1122,9 +1155,8 @@ async function runSearch() {
     const n = d.tournaments.length;
     const notes = [];
     if (!n) notes.push('No tournaments matched. Try a wider date range or fewer filters.');
-    else notes.push(`${n} tournament${n === 1 ? '' : 's'} found. Choose one to open its pairings.`);
-    if (v.value.state) notes.push(`The state filter is applied after the search, to the State column of the ${d.found} tournaments returned.`);
-    if (d.truncated) notes.push('The result hit the search size limit, so some tournaments may be missing. Narrow the dates or add a name or location.');
+    else notes.push(`${n} tournament${n === 1 ? '' : 's'} · tap one to open its pairings`);
+    if (d.truncated) notes.push('· search limit reached, narrow the dates to see all');
     adv.status.textContent = notes.join(' ');
     const labels = disambiguate(d.tournaments);
     d.tournaments.forEach((t, i) => {
@@ -1138,9 +1170,9 @@ async function runSearch() {
       const cat = categoryOf(t.name);
       const when = t.from && t.to && t.from !== t.to ? `${fmtDate(t.from)} – ${fmtDate(t.to)}` : fmtDate(t.to || t.from);
       const body = node('span', { class: 's-body' },
-        node('span', { class: 's-title' }, cat ? node('span', { class: `s-tag t-${cat.kind}` }, cat.label) : '', node('span', { class: 's-name' }, labels[i])),
-        node('span', { class: 's-meta' }, [when, t.location].filter(Boolean).join(' · ')),
-        node('span', { class: 's-meta' }, [t.state, Number(t.rounds) > 0 ? `${t.rounds} rounds` : '', Number(t.players) > 0 ? `${t.players} players` : ''].filter(Boolean).join(' · ')));
+        node('span', { class: 's-title' }, cat ? node('span', { class: `s-tag t-${cat.kind}` }, cat.label) : '', node('span', { class: 's-name' }, cat ? labels[i].replace(/^\s*\[[^\]]{1,16}\]\s*/, '') : labels[i])),
+        node('span', { class: 's-meta' }, [t.location || t.state, Number(t.rounds) > 0 ? `${t.rounds} rounds` : '', Number(t.players) > 0 ? `${t.players} players` : ''].filter(Boolean).join(' · ')));
+      b.setAttribute('aria-label', `${labels[i]}, ends ${when || 'date not listed'}${t.location ? `, ${t.location}` : ''}`);
       b.append(date, body, icon('m9 6 6 6-6 6'));
       b.title = t.id;
       b.addEventListener('click', () => { formOpen = false; syncForm(); el.input.value = t.id; load(t.id, 1, 'pairings', { url: 'push', focus: true }); });
@@ -1153,7 +1185,7 @@ async function runSearch() {
     adv.go.disabled = false;
   }
 }
-adv.go.addEventListener('click', runSearch);
+adv.go.addEventListener('click', () => { adv.box.hidden = true; renderChips(); runSearch(); });
 adv.box.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.tagName === 'INPUT' && ev.target !== el.input) { ev.preventDefault(); runSearch(); } });
 
 // The player filter is deliberately NOT cleared when tournament, round or page changes.
@@ -1161,8 +1193,14 @@ el.form.addEventListener('submit', (ev) => {
   ev.preventDefault();
   const parsed = parseTournamentInput(el.input.value);
   if (!parsed) {
-    showTournamentError('Invalid input. Enter an ID like tnr1550738 or paste a chess-results.com tournament link.');
-    el.input.focus();
+    // Anything that is not a link or ID is a tournament name to search for.
+    if (/^\s*tnr|chess-results|https?:/i.test(el.input.value)) {
+      showTournamentError('Invalid input. Enter an ID like tnr1550738 or paste a chess-results.com tournament link.');
+      el.input.focus();
+      return;
+    }
+    showTournamentError('');
+    runSearch();
     return;
   }
   formOpen = false; syncForm();

@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#302E2B" />
+  <meta name="color-scheme" content="light dark" />
   <script src="./theme.js"></script>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
@@ -33,37 +34,38 @@
       <button type="button" id="tab-players" data-view="players"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx='12' cy='6' r='3'/><path d='M9 11h6l1 6H8zM6 21h12'/></svg><span>Players</span></button>
       <button type="button" id="tab-details" data-view="details"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx='12' cy='12' r='9'/><path d='M12 11v6M12 7.5v.5'/></svg><span>Info</span></button>
     </nav>
-    <form id="tournament-form" class="panel" novalidate>
-      <h2 class="form-title">Find a tournament</h2>
-      <label for="tournament-input">Chess-Results tournament link or ID</label>
-      <div class="row">
-        <input id="tournament-input" name="tournament" type="text" inputmode="url" autocomplete="off"
-               autocapitalize="off" spellcheck="false" placeholder="tnr1550738 or a chess-results.com link"
-               aria-describedby="tournament-error" />
-        <button type="submit" class="primary">Load</button>
+    <form id="tournament-form" class="finder" novalidate>
+      <div class="finder-head">
+        <h2 class="form-title">Find a tournament</h2>
+        <button type="button" id="finder-close" class="icon-btn" aria-label="Close search" hidden><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M6 6l12 12M18 6 6 18'/></svg></button>
+      </div>
+      <div class="finder-row">
+        <label class="filter-box search-box" for="tournament-input"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx='11' cy='11' r='7'/><path d='m20 20-3.5-3.5'/></svg><span class="sr">Tournament name, Chess-Results link or ID</span>
+          <input id="tournament-input" name="tournament" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="300"
+                 placeholder="Name, link or tnr ID" aria-describedby="tournament-error" />
+        </label>
+        <button type="submit" class="primary">Search</button>
       </div>
       <p id="tournament-error" class="error" role="alert" hidden></p>
-
-      <details id="adv" class="adv">
-        <summary>Search by name, place or date</summary>
+      <div id="s-chips" class="s-chips" role="group" aria-label="Search filters"></div>
+      <div id="adv" class="adv-edit" hidden>
         <div class="adv-grid">
-          <label>Tournament name<input id="s-name" type="text" maxlength="60" autocomplete="off" /></label>
-          <label>Location<input id="s-location" type="text" maxlength="60" autocomplete="off" /></label>
-          <label>Tournament end from<input id="s-from" type="date" /></label>
-          <label>Tournament end to<input id="s-to" type="date" /></label>
+          <label>Ends from<input id="s-from" type="date" /></label>
+          <label>Ends to<input id="s-to" type="date" /></label>
+          <label>Location<input id="s-location" type="text" maxlength="60" autocomplete="off" placeholder="any place" /></label>
           <label>Country (3-letter code)
             <input id="s-country" type="text" maxlength="3" autocomplete="off" autocapitalize="characters" spellcheck="false" list="s-countries" placeholder="all countries" />
             <datalist id="s-countries"><option value="IND"></option><option value="USA"></option><option value="ENG"></option><option value="GER"></option><option value="FRA"></option><option value="ESP"></option><option value="UAE"></option><option value="SGP"></option></datalist>
           </label>
-          <label>State (India only)<input id="s-state" type="text" maxlength="40" autocomplete="off" /></label>
+          <label>State (India only)<input id="s-state" type="text" maxlength="40" autocomplete="off" placeholder="any state" /></label>
         </div>
         <div class="adv-actions">
-          <button type="button" id="s-go" class="primary">Search tournaments</button>
+          <button type="button" id="s-go" class="primary">Apply</button>
           <button type="button" id="s-reset" class="secondary">Reset</button>
         </div>
-        <p id="s-status" class="muted" role="status" aria-live="polite"></p>
-        <ul id="s-results" class="s-results"></ul>
-      </details>
+      </div>
+      <p id="s-status" class="s-count" role="status" aria-live="polite"></p>
+      <ul id="s-results" class="s-results"></ul>
     </form>
 
     <section id="view" hidden aria-labelledby="t-name">
