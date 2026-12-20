@@ -126,7 +126,10 @@ function showTournamentError(msg) {
   el.input.setAttribute('aria-invalid', msg ? 'true' : 'false');
 }
 const KIND_LABEL = { played: 'Completed', pending: 'Pending', bye: 'Bye', forfeit: 'Forfeit', other: 'Special result' };
-const displayName = (s) => s || '(no player listed)';
+// Chess-Results sometimes leaves a trailing comma when a player has no first name; drop it for display only.
+/** Show a half point as ½ ("5,5" or "5.5" → "5½"); any other text is shown as published. */
+const showPts = (p) => { const t = String(p ?? '').trim(); return /^\d+[.,]5$/.test(t) ? formatScore(sourceNumber(t)) : t; };
+const displayName = (s) => (s || '').replace(/[\s,]+$/, '') || '(no player listed)';
 const resultText = (b) => (b.kind === 'pending' ? 'Not yet recorded' : b.result || '—');
 const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -143,8 +146,8 @@ function playerName(name, info, { rating = true, points = false } = {}) {
   // Rating and points stay together on one line (they wrap as a unit, never one under the other).
   const meta = [];
   if (rating && info?.rating) meta.push(node('span', { class: 'rtg' }, node('span', { class: 'sr' }, 'rating '), info.rating));
-  if (points && info?.points != null) meta.push(node('span', { class: 'pts-tag' }, node('span', { class: 'sr' }, 'points before this round '), `${info.points} ${info.points === '1' ? 'pt' : 'pts'}`));
-  const nm = node('span', { class: 'pn' }, ...kids);
+  if (points && info?.points != null) meta.push(node('span', { class: 'pts-tag' }, node('span', { class: 'sr' }, 'points before this round '), `${showPts(info.points)} ${info.points === '1' ? 'pt' : 'pts'}`));
+  const nm = node('span', { class: 'pn', title: label }, ...kids);
   return node('span', { class: 'pname' }, nm, ...(meta.length ? [' ', node('span', { class: 'meta' }, ...meta)] : []));
 }
 
@@ -216,7 +219,7 @@ function renderPairings(q) {
   const boards = q ? data.boards.filter((b) => norm(`${b.white} ${b.black}`).includes(q)) : data.boards;
   const total = data.boards.length;
   setStatus(
-    (q ? `Showing ${boards.length} of ${total} boards for “${filterValue()}”.` : `Round ${data.round}: ${total} board${total === 1 ? '' : 's'}.`) + ' “pts” is each player’s total before this round.',
+    (q ? `Showing ${boards.length} of ${total} boards for “${filterValue()}”.` : `Round ${data.round} · ${total} board${total === 1 ? '' : 's'}`) + ' · pts = score before this round',
     boards.length || !q ? '' : 'warn',
   );
   if (!boards.length) return;
@@ -272,7 +275,7 @@ function renderRanking(q) {
       node('span', { class: 'rk' }, rkIdx === undefined ? '' : r[rkIdx]),
       node('div', { class: 'nm' }, playerName(r[data.nameCol], r.meta, { rating: false }),
         cardExtra.some((i) => r[i]) ? node('dl', { class: 'rank-extra' }, ...cardExtra.filter((i) => r[i] && !/^0?$/.test(r[i]) || false).map((i) => node('div', {}, node('dt', {}, label(i)), node('dd', {}, cell(r, i))))) : ''),
-      ptsIdx === undefined ? '' : node('span', { class: 'pts' }, node('span', { class: 'sr' }, 'Points '), r[ptsIdx])));
+      ptsIdx === undefined ? '' : node('span', { class: 'pts' }, node('span', { class: 'sr' }, 'Points '), showPts(r[ptsIdx]))));
   }
   // Podium for the top three (only on the unfiltered list, where ranks 1–3 are the first rows).
   if (!q && rkIdx !== undefined && ptsIdx !== undefined && rows.length >= 3 && ['1', '2', '3'].every((n, i) => String(rows[i][rkIdx]).replace(/\.$/, '') === n)) {
@@ -280,7 +283,7 @@ function renderRanking(q) {
       place === 1 ? icon('M3 8l4 4 5-7 5 7 4-4-2 11H5z') : '',
       node('span', { class: 'who' }, playerName(r[data.nameCol], r.meta, { rating: false })),
       node('span', { class: 'block' }, node('span', { class: 'place' }, node('span', { class: 'sr' }, 'Rank '), String(place)),
-        node('span', { class: 'ppts' }, `${r[ptsIdx]} pts`)));
+        node('span', { class: 'ppts' }, `${showPts(r[ptsIdx])} pts`)));
     el.list.append(node('ol', { class: 'podium', 'aria-label': 'Top three' }, step(rows[1], 2), step(rows[0], 1), step(rows[2], 3)));
   }
   const table = node('div', { class: 'rank-table-wrap' }, node('table', { class: 'data-table' },
@@ -331,7 +334,7 @@ function gameResult(g) {
 
 function renderPlayer() {
   const { player, info, games } = data;
-  setStatus(`${games.length} round${games.length === 1 ? '' : 's'} in this tournament.`);
+  setStatus('');
   const facts = info.filter((x) => !/^(name|title)$/i.test(x.label) && x.value !== '' && !(ZERO_MEANS_NONE.test(x.label) && /^0$/.test(x.value)));
   const fide = fideProfileUrl(player.fideId);
 
@@ -348,7 +351,7 @@ function renderPlayer() {
         node('div', { class: 'note' }, [player.federation, player.fideId ? `FIDE ${player.fideId}` : ''].filter(Boolean).join(' · ')))),
     node('div', { class: 'stats' },
       tile('Rating', ratingNumber(player.rating) ? player.rating : 'Unrated'),
-      tile('Points', player.points, true),
+      tile('Points', showPts(player.points), true),
       tile('Rank', player.rank),
       tile('Rating ±', rtgChange && rtgChange !== '0' ? rtgChange : '')),
     games.length ? node('div', { class: 'form-strip' }, node('span', { class: 'note' }, 'Form'),
@@ -362,7 +365,7 @@ function renderPlayer() {
     return node('li', { class: 'game' },
       node('span', { class: 'g-rd' }, node('span', { class: 'sr' }, 'Round '), `R${g.round}`),
       g.colour ? node('span', { class: `disc ${g.colour === 'white' ? 'w' : 'b'}`, title: COLOUR[g.colour] }, node('span', { class: 'sr' }, `${COLOUR[g.colour]}: `)) : node('span', { class: 'disc none', title: 'No colour' }),
-      node('div', { class: 'g-opp' }, oppName(g), node('div', { class: 'note' }, [g.board ? `Board ${g.board}` : '', g.opponent.points ? `opp. ${g.opponent.points} pts` : ''].filter(Boolean).join(' · '))),
+      node('div', { class: 'g-opp' }, oppName(g), node('div', { class: 'note' }, [g.board ? `Board ${g.board}` : '', g.opponent.points ? `opp. ${showPts(g.opponent.points)} pts` : ''].filter(Boolean).join(' · '))),
       node('span', { class: `g-res ${c}` }, g.kind === 'pending' ? 'Live' : g.result || '—', node('span', { class: 'sr' }, ` (${l})`)));
   }));
   const table = node('table', { class: 'data-table pair-table' },
