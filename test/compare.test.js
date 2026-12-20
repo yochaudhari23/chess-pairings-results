@@ -90,3 +90,18 @@ test('shared tournaments: both players listed, current one excluded, newest firs
   assert.deepEqual(sharedTournaments(a, [], 'tnr9'), []);
   assert.deepEqual(sharedTournaments(null, b, 'tnr9'), []);
 });
+
+test('outcomeCode and scoreByRatingBand', async () => {
+  const { outcomeCode, scoreByRatingBand } = await import('../shared/compare.js');
+  assert.equal(outcomeCode({ kind: 'played', outcome: 'win' }).code, 'W');
+  assert.equal(outcomeCode({ kind: 'forfeit', outcome: 'loss' }).code, '−');
+  assert.equal(outcomeCode({ kind: 'pending' }).cls, 'pending');
+  const bands = scoreByRatingBand([
+    { kind: 'played', outcome: 'win', opponent: { rating: '1450' } },
+    { kind: 'played', outcome: 'draw', opponent: { rating: '1500' } },
+    { kind: 'played', outcome: 'loss', opponent: { rating: null } },
+    { kind: 'forfeit', outcome: 'win', opponent: { rating: '1500' } },
+  ]);
+  assert.deepEqual(bands.find((b) => b.label === '1400–1599'), { label: '1400–1599', played: 2, score: 1.5 });
+  assert.deepEqual(bands.find((b) => b.label === 'Unrated'), { label: 'Unrated', played: 1, score: 0 });
+});

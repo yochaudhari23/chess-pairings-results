@@ -3,7 +3,7 @@ import '@fontsource/barlow-condensed/latin-700.css';
 import './style.css';
 import { normalizeTournamentId, parseRound, parseTournamentInput, parsePlayerNo, parseComparePair } from '../shared/ids.js';
 import { buildSourceUrl, buildPlayerUrl, buildDetailsUrl, fideProfileUrl, PLAYER_SEARCH_URL } from '../shared/source.js';
-import { recordFromGames, meetingsIn, headToHead, formatScore, eloExpected, sharedTournaments, sourceNumber, ratingNumber } from '../shared/compare.js';
+import { recordFromGames, meetingsIn, headToHead, formatScore, eloExpected, sharedTournaments, sourceNumber, ratingNumber, outcomeCode, scoreByRatingBand } from '../shared/compare.js';
 import { fetchData, searchTournaments, ApiError, markDetailsShown } from './api.js';
 import { SEARCH_DEFAULTS, validateSearch } from '../shared/search.js';
 
@@ -503,64 +503,129 @@ async function fetchPair(id, { a, b }, signal) {
 
 function renderCompare() {
   const { a: A, b: B } = data;
-  const { b: snrB } = current.compare;
+  const { a: snrA, b: snrB } = current.compare;
   const pairing = A.games.find((g) => g.round === current.round && g.opponent.snr === snrB) ?? null;
   const ra = recordFromGames(A.games);
   const rb = recordFromGames(B.games);
-  setStatus(`Comparing ${A.player.name} and ${B.player.name} in this tournament.`);
-
-  const rows = [];
-  const add = (label, va, vb, [la, lb] = [false, false], why = 'higher') => rows.push(node('tr', {},
-    node('th', { scope: 'row' }, label), cmpCell(va, la, why), cmpCell(vb, lb, why)));
-  add('Title', A.player.title || '—', B.player.title || '—');
-  add('Rating', A.player.rating || 'Unrated', B.player.rating || 'Unrated', better(ratingNumber(A.player.rating), ratingNumber(B.player.rating)));
-  const pa = infoValue(A, /^performance/i);
-  const pb = infoValue(B, /^performance/i);
-  if (ratingNumber(pa) || ratingNumber(pb)) {
-    add('Performance rating', ratingNumber(pa) ? pa : '—', ratingNumber(pb) ? pb : '—', better(ratingNumber(pa), ratingNumber(pb)));
-  }
-  add('Federation', A.player.federation || '—', B.player.federation || '—');
-  add('Points', A.player.points || '—', B.player.points || '—', better(sourceNumber(A.player.points), sourceNumber(B.player.points)));
-  add('Rank', A.player.rank || '—', B.player.rank || '—', better(sourceNumber(A.player.rank), sourceNumber(B.player.rank), false), 'better');
-  const withForfeits = (n, f) => (f ? `${n + f} (${f} by forfeit)` : String(n));
-  add('Wins', withForfeits(ra.win, ra.forfeitWin), withForfeits(rb.win, rb.forfeitWin), better(ra.win + ra.forfeitWin, rb.win + rb.forfeitWin));
-  add('Draws', String(ra.draw), String(rb.draw));
-  add('Losses', withForfeits(ra.loss, ra.forfeitLoss), withForfeits(rb.loss, rb.forfeitLoss), better(ra.loss + ra.forfeitLoss, rb.loss + rb.forfeitLoss, false), 'fewer');
-  const otherRounds = (r) => [r.bye && plural(r.bye, 'bye'), r.pending && `${r.pending} not played yet`, r.other && plural(r.other, 'special result')].filter(Boolean).join(', ') || '—';
-  if (ra.bye + ra.pending + ra.other + rb.bye + rb.pending + rb.other) add('Other rounds', otherRounds(ra), otherRounds(rb));
-  rows.push(node('tr', {}, node('th', { scope: 'row' }, 'Head-to-head score'), node('td', { id: 'h2h-a' }, '—'), node('td', { id: 'h2h-b' }, '—')));
-  rows.push(node('tr', {}, node('th', { scope: 'row' }, 'Tournaments on Chess-Results'), node('td', { id: 'cnt-a' }, '…'), node('td', { id: 'cnt-b' }, '…')));
-
-  const head = (P, snr, colour) => node('th', { scope: 'col' },
-    colour ? node('div', { class: 'note' }, colourMark(colour)) : '',
-    playerName(P.player.name, { snr, title: P.player.title }, { rating: false }));
+  setStatus('');
   const colourA = pairing?.colour ?? null;
   const colourB = colourA === 'white' ? 'black' : colourA === 'black' ? 'white' : null;
+  const initials = (n) => String(n || '').replace(/,/g, ' ').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
 
-  const ea = eloExpected(A.player.rating, B.player.rating);
+  // ---- versus header ----
+  const side = (P, snr, colour, cls) => node('div', { class: `vs-side ${cls}` },
+    node('span', { class: 'vs-avatar', 'aria-hidden': 'true' }, initials(P.player.name),
+      colour ? node('span', { class: `disc ${colour === 'white' ? 'w' : 'b'}` }) : ''),
+    node('div', { class: 'vs-name' }, P.player.title ? node('abbr', { class: 'title', title: 'Title' }, P.player.title) : '', P.player.title ? ' ' : '',
+      playerName(P.player.name, { snr }, { rating: false })),
+    node('div', { class: 'vs-meta' }, [ratingNumber(P.player.rating) ? P.player.rating : 'Unrated', P.player.federation].filter(Boolean).join(' · ')),
+    colour ? node('div', { class: 'vs-colour' }, `${COLOUR[colour]} in round ${pairing.round}`) : '');
+  const header = node('section', { class: 'vs-card', 'aria-labelledby': 'cmp-title' },
+    node('h3', { id: 'cmp-title', class: 'sr' }, `${A.player.name} versus ${B.player.name}`),
+    node('div', { class: 'vs-row' },
+      side(A, snrA, colourA, 'a'),
+      node('div', { class: 'vs-mid' },
+        node('span', { class: 'vs-label' }, 'Head-to-head'),
+        node('div', { class: 'vs-score' }, node('span', { id: 'h2h-a' }, '–'), node('span', { class: 'dash', 'aria-hidden': 'true' }, ':'), node('span', { id: 'h2h-b' }, '–')),
+        node('span', { class: 'vs-sub' }, pairing ? `Round ${pairing.round}${pairing.board ? ` · Board ${pairing.board}` : ''}` : 'This tournament')),
+      side(B, snrB, colourB, 'b')),
+    node('p', { id: 'h2h-sum', class: 'vs-sum', role: 'status' }));
+
+  // ---- expected score (Elo) ----
   const na = ratingNumber(A.player.rating);
   const nb = ratingNumber(B.player.rating);
-  let ratingNote;
-  if (na === null && nb === null) ratingNote = 'Neither player has a rating in this tournament, so there is no rating comparison.';
-  else if (na === null || nb === null) ratingNote = `${(na === null ? A : B).player.name} is unrated in this tournament, so there is no rating comparison.`;
-  else if (na === nb) ratingNote = 'Both players have the same rating in this tournament. By the Elo formula each is expected to score 0.50 per game.';
-  else ratingNote = `${(na > nb ? A : B).player.name} is rated ${Math.abs(na - nb)} points higher. Expected score per game by the Elo formula: ${A.player.name} ${ea.toFixed(2)}, ${B.player.name} ${(1 - ea).toFixed(2)}.`;
+  const ea = eloExpected(A.player.rating, B.player.rating);
+  const odds = ea === null
+    ? node('p', { class: 'note' }, na === null && nb === null ? 'Neither player has a rating here, so there is no expected score.' : `${(na === null ? A : B).player.name} is unrated here, so there is no expected score.`)
+    : node('div', { class: 'odds' },
+      node('div', { class: 'odds-bar', role: 'img', 'aria-label': `Expected score per game by the Elo formula: ${A.player.name} ${Math.round(ea * 100)}%, ${B.player.name} ${Math.round((1 - ea) * 100)}%` },
+        node('span', { class: 'oa', style: null, 'data-w': String(Math.round(ea * 100)) }, `${Math.round(ea * 100)}%`),
+        node('span', { class: 'ob', 'data-w': String(Math.round((1 - ea) * 100)) }, `${Math.round((1 - ea) * 100)}%`)),
+      node('p', { class: 'note' }, na === nb ? 'Same rating: each is expected to score half.' : `${(na > nb ? A : B).player.name} is rated ${Math.abs(na - nb)} higher. Expected score per game (Elo formula), not a prediction of this game.`));
 
-  const matrix = node('section', { class: 'card cmp', 'aria-labelledby': 'cmp-title' },
-    node('h3', { id: 'cmp-title' }, 'Head-to-head'),
-    node('p', { class: 'note' }, pairing ? `Round ${pairing.round}${pairing.board ? `, board ${pairing.board}` : ''}. ` : '',
-      'Ratings, points and records are for this tournament, as Chess-Results lists them. Bold marks the better figure.'),
-    node('table', { class: 'cmp-table' },
-      node('caption', { class: 'sr' }, `${A.player.name} compared with ${B.player.name}`),
-      node('colgroup', {}, node('col', { class: 'lbl' }), node('col', {}), node('col', {})),
-      node('thead', {}, node('tr', {}, node('td', {}), head(A, current.compare.a, colourA), head(B, snrB, colourB))),
-      node('tbody', {}, ...rows)),
-    node('p', { class: 'note' }, ratingNote));
+  // ---- mirrored stat bars ----
+  const games = (r) => r.win + r.draw + r.loss;
+  const pct = (r) => (games(r) ? Math.round(((r.win + r.draw / 2) / games(r)) * 100) : null);
+  const pa = ratingNumber(infoValue(A, /^performance/i));
+  const pb = ratingNumber(infoValue(B, /^performance/i));
+  const stats = [
+    ['Rating', na, nb, true, (v) => v ?? '–'],
+    ...(pa || pb ? [[node('abbr', { title: 'Performance rating' }, 'Perf.'), pa, pb, true, (v) => v ?? '—']] : []),
+    ['Points', sourceNumber(A.player.points), sourceNumber(B.player.points), true, (v) => (v === null ? '—' : formatScore(v))],
+    ['Rank', sourceNumber(A.player.rank), sourceNumber(B.player.rank), false, (v) => v ?? '—'],
+    ['Score %', pct(ra), pct(rb), true, (v) => (v === null ? '—' : `${v}%`)],
+    ['Wins', ra.win + ra.forfeitWin, rb.win + rb.forfeitWin, true, (v) => v],
+    ['Draws', ra.draw, rb.draw, null, (v) => v],
+    ['Losses', ra.loss + ra.forfeitLoss, rb.loss + rb.forfeitLoss, false, (v) => v],
+  ];
+  const statRow = ([label, x, y, higher, fmt]) => {
+    const [lx, ly] = higher === null ? [false, false] : better(x, y, higher);
+    // Bar length: share of the pair (rank and losses are inverted so a longer bar is always better).
+    let wx = 0; let wy = 0;
+    if (x !== null && y !== null && (x || y)) {
+      if (higher === false) { wx = y / (x + y); wy = x / (x + y); } else { wx = x / (x + y); wy = y / (x + y); }
+    }
+    const val = (v, lead) => node('span', { class: `sv${lead ? ' lead' : ''}` }, String(fmt(v)), lead ? node('span', { class: 'sr' }, ' (better)') : '');
+    return node('li', { class: 'stat-row' },
+      val(x, lx),
+      node('span', { class: `bar a${lx ? ' lead' : ''}`, 'aria-hidden': 'true' }, node('i', { 'data-w': String(Math.round(wx * 100)) })),
+      node('span', { class: 'sl' }, label),
+      node('span', { class: `bar b${ly ? ' lead' : ''}`, 'aria-hidden': 'true' }, node('i', { 'data-w': String(Math.round(wy * 100)) })),
+      val(y, ly));
+  };
+  const statCard = node('section', { class: 'card cmp-block', 'aria-labelledby': 'cmp-stats' },
+    node('h3', { id: 'cmp-stats' }, 'This tournament'),
+    odds,
+    node('ul', { class: 'stat-list', 'aria-label': `${A.player.name} (left) and ${B.player.name} (right)` }, ...stats.map(statRow)),
+    node('p', { class: 'note' }, 'Brass marks the better figure. Wins and losses include forfeits; score % counts games played over the board.',
+      ' Tournaments on Chess-Results: ', node('span', { id: 'cnt-a' }, '…'), ' vs ', node('span', { id: 'cnt-b' }, '…'), '.'));
 
+  // ---- round-by-round heatmap ----
+  const maxRound = Math.max(0, ...A.games.map((g) => g.round), ...B.games.map((g) => g.round));
+  const rounds = Array.from({ length: maxRound }, (_, i) => i + 1);
+  const cell = (P, r) => {
+    const g = P.games.find((x) => x.round === r);
+    const o = outcomeCode(g);
+    const vsB = P === A && g?.opponent?.snr === snrB;
+    const opp = g?.opponent?.name ? `${g.opponent.name}${ratingNumber(g.opponent.rating) ? ` (${g.opponent.rating})` : ''}` : '';
+    return node('td', { class: `hm ${o.cls}${vsB || (P === B && g?.opponent?.snr === snrA) ? ' meet' : ''}`, title: `Round ${r}: ${o.label}${opp ? ` vs ${opp}` : ''}` },
+      node('span', { 'aria-hidden': 'true' }, o.code), node('span', { class: 'sr' }, `${o.label}${opp ? ` against ${opp}` : ''}`));
+  };
+  const heat = node('section', { class: 'card cmp-block', 'aria-labelledby': 'cmp-heat' },
+    node('h3', { id: 'cmp-heat' }, 'Round by round'),
+    node('div', { class: 'hm-wrap' }, node('table', { class: 'hm-table' },
+      node('caption', { class: 'sr' }, 'Result of each round for both players'),
+      node('thead', {}, node('tr', {}, node('th', { scope: 'col' }, node('span', { class: 'sr' }, 'Player')), ...rounds.map((r) => node('th', { scope: 'col' }, `R${r}`)))),
+      node('tbody', {}, ...[[A, snrA], [B, snrB]].map(([P]) => node('tr', {},
+        node('th', { scope: 'row' }, initials(P.player.name), node('span', { class: 'sr' }, ` ${P.player.name}`)),
+        ...rounds.map((r) => cell(P, r))))))),
+    node('p', { class: 'hm-key note' }, 'W win · D draw · L loss · + / − forfeit · B bye · · not played yet. The outlined square is their game against each other.'));
+
+  // ---- score by opponent rating heatmap ----
+  const ba = scoreByRatingBand(A.games);
+  const bb = scoreByRatingBand(B.games);
+  const usedBands = ba.map((x, i) => i).filter((i) => ba[i].played || bb[i].played);
+  const bandCell = (x) => {
+    if (!x.played) return node('td', { class: 'bh empty' }, node('span', { 'aria-hidden': 'true' }, '–'), node('span', { class: 'sr' }, 'no games'));
+    const p = x.score / x.played;
+    const tier = p >= 0.75 ? 4 : p >= 0.5 ? 3 : p >= 0.25 ? 2 : p > 0 ? 1 : 0;
+    return node('td', { class: `bh t${tier}`, title: `${formatScore(x.score)} from ${plural(x.played, 'game')} (${Math.round(p * 100)}%)` },
+      node('span', { class: 'bs' }, `${formatScore(x.score) || '0'}/${x.played}`), node('span', { class: 'bp' }, `${Math.round(p * 100)}%`));
+  };
+  const bands = usedBands.length ? node('section', { class: 'card cmp-block', 'aria-labelledby': 'cmp-bands' },
+    node('h3', { id: 'cmp-bands' }, 'Score by opponent rating'),
+    node('div', { class: 'hm-wrap' }, node('table', { class: 'bh-table' },
+      node('caption', { class: 'sr' }, 'Points scored against each opponent rating band, games played over the board'),
+      node('thead', {}, node('tr', {}, node('th', { scope: 'col' }, node('span', { class: 'sr' }, 'Player')), ...usedBands.map((i) => node('th', { scope: 'col' }, ba[i].label)))),
+      node('tbody', {}, ...[[A, ba], [B, bb]].map(([P, list]) => node('tr', {},
+        node('th', { scope: 'row' }, initials(P.player.name), node('span', { class: 'sr' }, ` ${P.player.name}`)),
+        ...usedBands.map((i) => bandCell(list[i]))))))),
+    node('p', { class: 'note' }, 'Points / games against opponents in each rating band; darker brass = higher score.')) : '';
+
+  // ---- meetings ----
   const here = meetingsIn(A.games, snrB);
-  const games = node('section', { class: 'card links cmp-games', 'aria-labelledby': 'cmp-games-t' },
+  const meet = node('section', { class: 'card links cmp-games', 'aria-labelledby': 'cmp-games-t' },
     node('h3', { id: 'cmp-games-t' }, 'Games between them'),
-    node('p', { id: 'h2h-sum', role: 'status' }),
     node('h4', {}, 'In this tournament'),
     here.length
       ? node('ul', { class: 't-list', 'aria-label': 'Games in this tournament' }, ...here.map((g) => meetingItem(g, A, B, `Round ${g.round}`, g.board ? `Board ${g.board}` : '')))
@@ -568,7 +633,9 @@ function renderCompare() {
     node('h4', {}, 'In other tournaments on Chess-Results'),
     node('div', { id: 'ch-body' }));
 
-  el.list.append(matrix, games);
+  el.list.append(header, statCard, heat, bands, meet);
+  // Bar widths are set through CSSOM (the CSP allows no inline style attributes).
+  for (const i of el.list.querySelectorAll('[data-w]')) i.style.setProperty('--w', `${i.dataset.w}%`);
   renderCompareHistory();
 }
 

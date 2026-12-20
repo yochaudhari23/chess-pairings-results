@@ -83,3 +83,39 @@ export function sharedTournaments(listA, listB, excludeId) {
   out.sort((x, y) => String(y.endDate ?? '').localeCompare(String(x.endDate ?? '')));
   return out;
 }
+
+/** One-letter code and class for a game, for the round-by-round heatmap. Text, not colour, carries the meaning. */
+export function outcomeCode(g) {
+  if (!g) return { code: '', cls: 'none', label: 'No game' };
+  if (g.kind === 'pending') return { code: '·', cls: 'pending', label: 'Not played yet' };
+  if (g.kind === 'bye') return { code: 'B', cls: 'bye', label: 'Bye' };
+  if (g.kind === 'played' && g.outcome) return { code: { win: 'W', draw: 'D', loss: 'L' }[g.outcome], cls: g.outcome, label: { win: 'Win', draw: 'Draw', loss: 'Loss' }[g.outcome] };
+  if (g.kind === 'forfeit' && g.outcome) return { code: g.outcome === 'win' ? '+' : '−', cls: g.outcome === 'win' ? 'fwin' : 'floss', label: g.outcome === 'win' ? 'Win by forfeit' : 'Loss by forfeit' };
+  return { code: '?', cls: 'other', label: 'Special result' };
+}
+
+export const RATING_BANDS = [
+  { label: 'Unrated', test: (r) => r === null },
+  { label: '<1400', test: (r) => r !== null && r < 1400 },
+  { label: '1400–1599', test: (r) => r >= 1400 && r < 1600 },
+  { label: '1600–1799', test: (r) => r >= 1600 && r < 1800 },
+  { label: '1800–1999', test: (r) => r >= 1800 && r < 2000 },
+  { label: '2000+', test: (r) => r >= 2000 },
+];
+
+/**
+ * Score against each opponent-rating band, counting games played over the board only
+ * (forfeits, byes and unplayed rounds are left out). Returns one entry per band.
+ */
+export function scoreByRatingBand(games) {
+  const out = RATING_BANDS.map((b) => ({ label: b.label, played: 0, score: 0 }));
+  for (const g of games ?? []) {
+    if (g.kind !== 'played' || !g.outcome) continue;
+    const r = ratingNumber(g.opponent?.rating);
+    const i = RATING_BANDS.findIndex((b) => b.test(r));
+    if (i < 0) continue;
+    out[i].played++;
+    out[i].score += g.outcome === 'win' ? 1 : g.outcome === 'draw' ? 0.5 : 0;
+  }
+  return out;
+}
