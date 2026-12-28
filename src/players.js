@@ -65,7 +65,8 @@ export const searchHref = (q = '', fed = DEFAULT_FED) => {
 };
 export const careerHref = (key) => `${base()}?${new URLSearchParams({ career: key })}`;
 export const vsHref = (a, b) => `${base()}?${new URLSearchParams([['vs', a], ['vs', b]])}`;
-const tournamentHref = (id, snr) => `${base()}?${new URLSearchParams(snr ? { tournament: id, player: String(snr) } : { tournament: id })}`;
+// With snr: that player's results in the tournament; without: the tournament itself (at `round` when given).
+const tournamentHref = (id, snr, round) => `${base()}?${new URLSearchParams(snr ? { tournament: id, player: String(snr) } : round ? { tournament: id, round: String(round) } : { tournament: id })}`;
 
 /** True when the URL names one of the player screens. */
 export function isPlayersUrl(sp) {
@@ -368,7 +369,7 @@ function heatmapCard(loaded) {
     node('caption', { class: 'sr' }, 'Result of each round, newest tournament first'),
     node('thead', {}, node('tr', {}, node('th', { scope: 'col', class: 'pl-ev' }, 'Event'), ...Array.from({ length: maxRd }, (_, i) => node('th', { scope: 'col' }, String(i + 1))))),
     node('tbody', {}, ...rows.map((t) => node('tr', {},
-      node('th', { scope: 'row', class: 'pl-ev' }, internalLink(tournamentHref(t.id, t.snr), { title: t.name }, node('span', { class: 'pl-mon' }, monthOf(t.endDate)), ' ', t.name)),
+      node('th', { scope: 'row', class: 'pl-ev' }, internalLink(tournamentHref(t.id), { title: t.name }, node('span', { class: 'pl-mon' }, monthOf(t.endDate)), ' ', t.name)),
       ...Array.from({ length: maxRd }, (_, i) => {
         const g = t.games.find((x) => x.round === i + 1);
         const o = outcomeCode(g);
@@ -426,12 +427,15 @@ function tournamentList(ts, hereId) {
   const item = (t) => {
     const r = rankNumber(t.rank);
     const live = !finished(t);
-    return node('li', {}, internalLink(tournamentHref(t.id, t.snr), { class: 's-item pl-t' },
-      node('span', { class: 's-date', 'aria-hidden': 'true' }, node('span', { class: 'mon' }, monthOf(t.endDate).toUpperCase()), node('span', { class: 'day pl-yr' }, (t.endDate ?? '').slice(0, 4))),
-      node('span', { class: 's-body' }, node('span', { class: 's-title' }, t.name),
-        node('span', { class: 's-meta' }, [t.id === hereId ? 'this tournament' : '', t.rounds ? `${t.rounds} rounds` : '', t.players ? `${t.players} players` : '', live ? 'in progress' : ''].filter(Boolean).join(' · '))),
-      r ? node('span', { class: `pl-rank${r <= 3 && !live ? ' lead' : ''}` }, node('span', { class: 'v' }, ordinal(r)), node('span', { class: 'l' }, t.players ? `of ${t.players}` : 'rank'))
-        : node('span', { class: 'pl-rank' }, node('span', { class: 'l' }, 'no rank'))));
+    // The name opens the tournament; the rank badge opens this player's results in it.
+    const rankKids = r ? [node('span', { class: 'v' }, ordinal(r)), node('span', { class: 'l' }, t.players ? `of ${t.players}` : 'rank')] : [node('span', { class: 'l' }, 'no rank')];
+    return node('li', { class: 's-item pl-t' },
+      internalLink(tournamentHref(t.id), { class: 'pl-t-main' },
+        node('span', { class: 's-date', 'aria-hidden': 'true' }, node('span', { class: 'mon' }, monthOf(t.endDate).toUpperCase()), node('span', { class: 'day pl-yr' }, (t.endDate ?? '').slice(0, 4))),
+        node('span', { class: 's-body' }, node('span', { class: 's-title' }, t.name),
+          node('span', { class: 's-meta' }, [t.id === hereId ? 'this tournament' : '', t.rounds ? `${t.rounds} rounds` : '', t.players ? `${t.players} players` : '', live ? 'in progress' : ''].filter(Boolean).join(' · ')))),
+      t.snr ? internalLink(tournamentHref(t.id, t.snr), { class: `pl-rank${r && r <= 3 && !live ? ' lead' : ''}`, title: 'Results in this tournament' }, ...rankKids, node('span', { class: 'sr' }, ` — results in ${t.name}`))
+        : node('span', { class: 'pl-rank' }, ...rankKids));
   };
   const list = node('ul', { class: 's-results pl-tlist' }, ...ts.slice(0, shown).map(item));
   const more = ts.length > shown ? node('button', { type: 'button', class: 'secondary pl-more' }, `Show all ${ts.length}`) : '';
@@ -588,7 +592,7 @@ function renderCompare(A, B, shared, st, reload) {
       return node('li', { class: 'g-card' },
         node('span', { class: 'g-rd' }, monthOf(g.t.endDate)),
         node('span', { class: `disc ${g.colour === 'white' ? 'w' : g.colour === 'black' ? 'b' : 'none'}`, title: g.colour ? `${shortName(nA)} had ${g.colour}` : 'Colour not given' }, node('span', { class: 'sr' }, g.colour ? `${shortName(nA)} had ${g.colour}` : '')),
-        node('span', { class: 'g-opp' }, internalLink(tournamentHref(g.t.id, g.t.snr), {}, g.t.name), node('span', { class: 'note' }, ` · round ${g.round}`)),
+        node('span', { class: 'g-opp' }, internalLink(tournamentHref(g.t.id, null, g.round), {}, g.t.name), node('span', { class: 'note' }, ` · round ${g.round}`)),
         node('span', { class: `g-res f-${g.kind === 'played' ? g.outcome : g.kind === 'forfeit' ? g.outcome : 'o'}` }, res, node('span', { class: 'sr' }, ` ${o.label} for ${shortName(nA)}`)));
     }))));
   }

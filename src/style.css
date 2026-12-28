@@ -689,3 +689,11 @@ a.button.primary { background: var(--accent); color: var(--accent-foreground); }
 .ch-bar { display: block; height: .3rem; border-radius: 99px; background: var(--card-2); overflow: hidden; }
 .ch-bar i { display: block; height: 100%; width: var(--w, 0%); background: var(--accent); border-radius: inherit; }
 .vs-card #h2h-strip { margin-top: .625rem; }
+
+/* Tournament list rows: the name opens the tournament, the rank badge the player's results in it */
+.pl-t { grid-template-columns: minmax(0, 1fr) auto; }
+.pl-t:hover { border-color: var(--border); }
+.pl-t-main { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); gap: .75rem; align-items: center; min-width: 0; color: inherit; text-decoration: none; border-radius: var(--r-md); }
+.pl-t-main:hover .s-title { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
+a.pl-rank { color: inherit; text-decoration: none; box-shadow: inset 0 0 0 1px var(--border); }
+a.pl-rank:hover { box-shadow: inset 0 0 0 1px var(--accent); }
