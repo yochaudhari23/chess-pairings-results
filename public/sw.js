@@ -1,6 +1,6 @@
 // Minimal service worker: makes the site installable and keeps the app shell available offline.
 // Tournament data (the API) is never cached here; it always comes from the network.
-const CACHE = 'chess-knight-shell-v2';
+const CACHE = 'chess-knight-shell-v4';
 self.addEventListener('install', (e) => { self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

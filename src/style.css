@@ -103,7 +103,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 /* ---------- header ---------- */
 header.site { padding-block: .875rem .5rem; }
 .brand { display: flex; align-items: center; gap: .625rem; }
-.logo { flex: none; width: 2.5rem; height: 2.5rem; padding: .2rem; border-radius: 10px; background: #22201E; object-fit: contain; }
+.logo { flex: none; display: block; width: 2.5rem; height: 2.5rem; background: var(--foreground); -webkit-mask: url("/icons/knight.png") center / contain no-repeat; mask: url("/icons/knight.png") center / contain no-repeat; }
 .brand-text { flex: 1 1 0; min-width: 0; }
 h1 { font-family: var(--font-num); font-weight: 700; font-size: 1.5rem; line-height: 1; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sub { margin: .2rem 0 0; color: var(--muted-foreground); font-size: .75rem; }
@@ -637,3 +637,13 @@ a.button.primary { background: var(--accent); color: var(--accent-foreground); }
 .bh.pl-mc { min-width: 1.3rem; width: 1.3rem; height: 1.9rem; font-size: .5625rem; }
 .pl-rk { white-space: nowrap; }
 @media (max-width: 379.98px) { .pl-rk { font-size: .6875rem; } .pl-bars { gap: .25rem; } .pl-bar .pl-mon { font-size: .5625rem; } }
+
+/* Players tab: jump to the all-tournaments player search */
+.pl-global { display: flex; align-items: center; gap: .75rem; margin: 0 0 .75rem; padding: .7rem .875rem; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--card); box-shadow: var(--shadow); color: var(--foreground); text-decoration: none; }
+.pl-global:hover { border-color: var(--accent); }
+.pl-global-ic { flex: none; display: flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border-radius: 10px; background: var(--accent-soft); color: var(--accent-text); }
+.pl-global-ic .ic { width: 1.15rem; height: 1.15rem; }
+.pl-global-tx { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.pl-global-tx strong { font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-global-tx .note { font-size: .75rem; }
+.pl-global-go { flex: none; color: var(--muted-foreground); display: flex; }

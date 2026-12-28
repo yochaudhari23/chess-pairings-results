@@ -8,6 +8,7 @@ import { fetchData, searchTournaments, ApiError, markDetailsShown } from './api.
 import { node, icon } from './dom.js';
 import { initPlayers, showPlayers, hidePlayers, isPlayersUrl, searchHref, careerHref, playerKey } from './players.js';
 import { SEARCH_DEFAULTS, validateSearch } from '../shared/search.js';
+import { validatePlayerQuery } from '../shared/players.js';
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -291,6 +292,18 @@ function renderRanking(q) {
   el.list.append(cards, table);
 }
 
+/** Players tab: search every Chess-Results tournament (career, heatmaps, compare), carrying the filter text over. */
+function globalSearchLink() {
+  const fq = filterValue();
+  const usable = fq && validatePlayerQuery({ q: fq }).ok;
+  return node('a', { class: 'pl-global', href: searchHref(usable ? fq : ''), 'data-internal': '' },
+    node('span', { class: 'pl-global-ic', 'aria-hidden': 'true' }, icon('M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8', 'M3 21a7 7 0 0 1 10.5-6', 'M17.5 19a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5', 'm21 21-1.7-1.7')),
+    node('span', { class: 'pl-global-tx' },
+      node('strong', {}, usable ? `Search “${fq}” in all tournaments` : 'Search players in all tournaments'),
+      node('span', { class: 'note' }, 'Career, results heatmaps and compare')),
+    node('span', { class: 'pl-global-go', 'aria-hidden': 'true' }, icon('m9 18 6-6-6-6')));
+}
+
 /** Every player in the tournament, A–Z, each linking to their profile. */
 function renderPlayers(q) {
   const col = (re) => data.columns.findIndex((c) => re.test(c.label.trim()));
@@ -301,6 +314,7 @@ function renderPlayers(q) {
     .sort((x, y) => norm(x.r[data.nameCol] || '').localeCompare(norm(y.r[data.nameCol] || '')));
   const list = q ? all.filter((x) => norm(x.r[data.nameCol]).includes(q)) : all;
   setStatus(q ? `Showing ${list.length} of ${all.length} players for “${filterValue()}”.` : `${all.length} players, A–Z. Tap a name for their games.`, list.length || !q ? '' : 'warn');
+  el.list.append(globalSearchLink());
   if (!list.length) return;
   el.list.append(node('ul', { class: 'cards rank-cards players-list', 'aria-label': 'Players' }, ...list.map(({ r, meta }) => {
     const rtg = iRtg >= 0 && !/^0?$/.test(r[iRtg] || '') ? r[iRtg] : 'Unrated';
