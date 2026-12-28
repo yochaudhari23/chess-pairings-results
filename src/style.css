@@ -1,4 +1,4 @@
-/* Chess Knight — "tournament hall" theme.
+/* Hall of Heroes — "tournament hall" theme.
    Walnut ground and cards, one brass accent, scoreboard numerals in Barlow Condensed (self-hosted),
    body text in the system UI font. The theme is set on <html data-theme> by public/theme.js before paint.
    Every colour pair used for text meets WCAG AA (4.5:1); status never relies on colour alone. */
@@ -7,48 +7,49 @@
   --font-num: "Barlow Condensed", "Arial Narrow", var(--font);
   --r-sm: 8px; --r-md: 12px; --r-lg: 14px; --r-xl: 18px;
 
-  /* light */
-  --background: #F5F1EA;
-  --foreground: #3B3936;
+  /* light: neutral grey page (the logo's own background), white cards, the logo's gold */
+  --background: #E2E2E2;
+  --foreground: #1E1F21;
   --card: #FFFFFF;
-  --card-2: #EFE8DC;
-  --border: #E3DACB;
-  --muted-foreground: #6B645B;
-  --accent: #D9A441;
-  --accent-foreground: #1F1D1B;
-  --accent-soft: #F6E6C2;
+  --card-2: #EFEFEF;
+  --border: #D3D3D3;
+  --muted-foreground: #5E6166;
+  --accent: #F2B935;
+  --accent-foreground: #1A1A1A;
+  --accent-soft: #FBEBC3;
   --accent-text: #7A520C;
   --nav: #FFFFFF;
-  --draw-bg: #DDD5C8;
+  --draw-bg: #D4D4D4;
   --disc-b: #151413;
   --link: #7A520C;
   --destructive: #B42318;
   --warn-bg: #FCEFD2; --warn: #7A4B00;
   --ok-bg: #E3F1DF; --ok: #2F6B2A;
-  --shadow: 0 1px 2px rgb(40 30 20 / .06), 0 2px 8px rgb(40 30 20 / .05);
-  --ring: #B07D1F;
+  --shadow: 0 1px 2px rgb(20 20 25 / .07), 0 2px 8px rgb(20 20 25 / .05);
+  --ring: #A8760F;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --background: #302E2B;
-  --foreground: #F2EDE4;
-  --card: #3B3936;
-  --card-2: #2A2825;
-  --border: #4A4743;
-  --muted-foreground: #B9B3AA;
-  --accent: #D9A441;
-  --accent-foreground: #1F1D1B;
-  --accent-soft: #4A4031;
-  --accent-text: #F0C46A;
-  --nav: #262422;
-  --draw-bg: #5A5650;
-  --disc-b: #151413;
-  --link: #F0C46A;
+  /* dark: slate page #1A1E24, lighter slate cards, the logo's gold */
+  --background: #1A1E24;
+  --foreground: #ECE8E1;
+  --card: #242A33;
+  --card-2: #1E232A;
+  --border: #343C48;
+  --muted-foreground: #A5ADB8;
+  --accent: #F2B935;
+  --accent-foreground: #1A1A1A;
+  --accent-soft: #3B3522;
+  --accent-text: #F5C85C;
+  --nav: #161A1F;
+  --draw-bg: #4A525E;
+  --disc-b: #0E1013;
+  --link: #F5C85C;
   --destructive: #FF9B8A;
-  --warn-bg: #4A3D22; --warn: #F5D58C;
-  --ok-bg: #2E3D2A; --ok: #BFE3B0;
+  --warn-bg: #3D3420; --warn: #F5D58C;
+  --ok-bg: #213529; --ok: #BFE3B0;
   --shadow: none;
-  --ring: #F0C46A;
+  --ring: #F5C85C;
   color-scheme: dark;
 }
 
@@ -89,7 +90,7 @@ button, a.secondary, .icon-btn {
   transition: background-color .15s, color .15s, border-color .15s;
 }
 button.primary { background: var(--accent); color: var(--accent-foreground); }
-button.primary:hover { background: #E6B65A; }
+button.primary:hover { background: #F6C855; }
 button.secondary, a.secondary { background: var(--card); color: var(--foreground); border-color: var(--border); }
 button.secondary:hover, a.secondary:hover { border-color: var(--muted-foreground); }
 .icon-btn { padding: 0; width: 2.75rem; min-width: 2.75rem; background: var(--card); color: var(--foreground); border-color: var(--border); }
@@ -103,7 +104,12 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 /* ---------- header ---------- */
 header.site { padding-block: .875rem .5rem; }
 .brand { display: flex; align-items: center; gap: .625rem; }
-.logo { flex: none; display: block; width: 2.5rem; height: 2.5rem; background: var(--foreground); -webkit-mask: url("/icons/knight.png") center / contain no-repeat; mask: url("/icons/knight.png") center / contain no-repeat; }
+/* The Hall of Heroes logo already carries the name: no title text beside it. Light and dark artwork swap with the theme. */
+.brand-logo { flex: 1 1 0; min-width: 0; margin: 0; line-height: 0; }
+.brand-logo img { display: block; height: 3.5rem; width: auto; max-width: 100%; object-fit: contain; object-position: left center; }
+.brand-logo .logo-d { display: none; }
+:root[data-theme="dark"] .brand-logo .logo-l { display: none; }
+:root[data-theme="dark"] .brand-logo .logo-d { display: block; }
 .brand-text { flex: 1 1 0; min-width: 0; }
 h1 { font-family: var(--font-num); font-weight: 700; font-size: 1.5rem; line-height: 1; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sub { margin: .2rem 0 0; color: var(--muted-foreground); font-size: .75rem; }
@@ -394,7 +400,7 @@ dl.facts { margin: .5rem 0 0; display: grid; grid-template-columns: fit-content(
 @media (min-width: 720px) {
   header.site { padding-block: 1.25rem .75rem; }
   h1 { font-size: 1.875rem; }
-  .logo { width: 3rem; height: 3rem; }
+  .brand-logo img { height: 4rem; }
   .sub { font-size: .8125rem; }
   #t-name { font-size: 1.875rem; }
   .hero { padding: 1.125rem 1.25rem 1.25rem; }
@@ -647,3 +653,19 @@ a.button.primary { background: var(--accent); color: var(--accent-foreground); }
 .pl-global-tx strong { font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-global-tx .note { font-size: .75rem; }
 .pl-global-go { flex: none; color: var(--muted-foreground); display: flex; }
+
+/* Section icons on player cards (career, compare, tournament player page) */
+.cmp-block h3, .pl-h { display: flex; align-items: center; gap: .5rem; }
+.sec-ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; border-radius: 8px; background: var(--accent-soft); color: var(--accent-text); }
+.sec-ic .ic { width: 1rem; height: 1rem; }
+.pl-actions .button, .pl-actions button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
+
+/* Tournament player page: same stack as the career page */
+.pl-page { display: flex; flex-direction: column; gap: .75rem; padding-bottom: 1rem; }
+.pl-page > .card, .pl-page > .profile { margin: 0; }
+.pl-page .game-cards { margin: 0; }
+.pl-page .pair-table { margin: 0; }
+.pl-page .facts { margin: 0; }
+
+.stat .v.txt { font-size: 1.05rem; line-height: 1.43; }
+.stat .l { overflow-wrap: normal; }

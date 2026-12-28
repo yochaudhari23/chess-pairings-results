@@ -2,13 +2,13 @@ import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import './style.css';
 import { normalizeTournamentId, parseRound, parseTournamentInput, parsePlayerNo, parseComparePair } from '../shared/ids.js';
-import { buildSourceUrl, buildPlayerUrl, buildDetailsUrl, fideProfileUrl, PLAYER_SEARCH_URL } from '../shared/source.js';
+import { buildSourceUrl, buildPlayerUrl, buildDetailsUrl, fideProfileUrl } from '../shared/source.js';
 import { recordFromGames, meetingsIn, headToHead, formatScore, eloExpected, sharedTournaments, sourceNumber, ratingNumber, outcomeCode, scoreByRatingBand } from '../shared/compare.js';
 import { fetchData, searchTournaments, ApiError, markDetailsShown } from './api.js';
-import { node, icon } from './dom.js';
-import { initPlayers, showPlayers, hidePlayers, isPlayersUrl, searchHref, careerHref, playerKey } from './players.js';
+import { node, icon, applyWidths } from './dom.js';
+import { initPlayers, showPlayers, hidePlayers, isPlayersUrl, searchHref, careerHref, playerKey, careerParts, startCompare } from './players.js';
 import { SEARCH_DEFAULTS, validateSearch } from '../shared/search.js';
-import { validatePlayerQuery } from '../shared/players.js';
+import { validatePlayerQuery, winStats } from '../shared/players.js';
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -66,7 +66,7 @@ function applyTheme(t, save) {
   document.documentElement.setAttribute('data-theme', t);
   themeBtn.setAttribute('aria-label', t === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
   themeBtn.title = themeBtn.getAttribute('aria-label');
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#302E2B' : '#ffffff');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#1A1E24' : '#E2E2E2');
   if (save) { try { localStorage.setItem('theme', t); } catch { /* storage unavailable */ } }
 }
 applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark', false);
@@ -82,7 +82,6 @@ let seq = 0;
 let controller = null;
 // The player's other tournaments load separately, after the profile itself is shown.
 let pt = null; // { key, status: 'loading' | 'ok' | 'error', data, message, expanded }
-const PT_PREVIEW = 10;
 // Head-to-head: earlier games are looked for in shared tournaments, a few at a time.
 let ch = null; // { key, status: 'loading' | 'ok' | 'error', ctrl, la, lb, shared, results: Map, running, message }
 const CH_BATCH = 10;
@@ -342,34 +341,42 @@ function gameResult(g) {
   return [node('span', { class: 'score' }, g.kind === 'pending' ? 'Not yet played' : g.result || '—'), node('span', { class: `chip ${tone}` }, chip)];
 }
 
+/** Player page inside a tournament, laid out like the career page: profile with stat tiles, rounds, opponents, tournaments. */
 function renderPlayer() {
   const { player, info, games } = data;
+  const C = careerParts;
   setStatus('');
   const facts = info.filter((x) => !/^(name|title)$/i.test(x.label) && x.value !== '' && !(ZERO_MEANS_NONE.test(x.label) && /^0$/.test(x.value)));
   const fide = fideProfileUrl(player.fideId);
-
-  const initials = player.name.replace(/,/g, ' ').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const club = infoValue(data, /^club/i);
+  const perf = infoValue(data, /^(performance|rp\b)/i);
   const rtgChange = infoValue(data, /^(rating change|rtg\s*\+\/-|rating \+\/-)/i);
-  const tile = (label, value, hot) => (value ? node('div', { class: `stat${hot ? ' hot' : ''}` }, node('span', { class: 'v' }, value), node('span', { class: 'l' }, label)) : '');
+  const w = winStats(games);
+  const key = playerKey({ fideId: player.fideId, name: player.name, federation: player.federation });
+  // Tiles with nothing to show are left out; words (Unrated) get a smaller face than numbers.
+  const tile = (label, value, hot) => (value ? node('div', { class: `stat${hot ? ' hot' : ''}` }, node('span', { class: `v${/\d/.test(value) ? '' : ' txt'}` }, value), node('span', { class: 'l' }, label)) : '');
   const formOf = (g) => (g.kind === 'pending' ? ['·', 'Not played yet', 'f-p']
     : (g.kind === 'played' || (g.kind === 'forfeit' && g.outcome)) && g.outcome ? [{ win: 'W', draw: 'D', loss: 'L' }[g.outcome], OUTCOME[g.outcome], `f-${g.outcome}`]
       : [g.kind === 'bye' ? 'B' : '–', PLAYER_KIND[g.kind] ?? 'Result', 'f-o']);
+
   const profile = node('section', { class: 'card profile', 'aria-labelledby': 'player-name' },
-    node('div', { class: 'p-head' },
-      node('span', { class: 'avatar', 'aria-hidden': 'true' }, initials || '?'),
-      node('div', {}, node('h3', { id: 'player-name' }, player.title ? node('abbr', { class: 'title', title: 'Title' }, player.title) : '', player.title ? ' ' : '', player.name),
-        node('div', { class: 'note' }, [player.federation, player.fideId ? `FIDE ${player.fideId}` : ''].filter(Boolean).join(' · ')))),
+    node('div', { class: 'p-head' }, C.avatar(player.name),
+      node('div', { class: 'p-id' },
+        node('h2', { id: 'player-name' }, player.title ? node('abbr', { class: 'title', title: 'Title' }, player.title) : '', player.title ? ' ' : '', player.name),
+        node('p', { class: 'note' }, [player.federation, player.fideId ? `FIDE ${player.fideId}` : 'No FIDE ID', club].filter(Boolean).join(' · ')))),
     node('div', { class: 'stats' },
-      tile('Rating', ratingNumber(player.rating) ? player.rating : 'Unrated'),
+      tile('Rating', ratingNumber(player.rating) ? player.rating : 'Unrated', true),
       tile('Points', showPts(player.points), true),
       tile('Rank', player.rank),
+      tile('Performance', perf && perf !== '0' ? perf : '')),
+    node('div', { class: 'stats' },
+      tile('Games', String(w.played)),
+      tile('Win percentage', C.pct(w.winPct), true),
+      tile('Games won', C.pct(w.wonPct)),
       tile('Rating ±', rtgChange && rtgChange !== '0' ? rtgChange : '')),
     games.length ? node('div', { class: 'form-strip' }, node('span', { class: 'note' }, 'Form'),
       node('ol', { 'aria-label': 'Results by round, in order' }, ...games.map((g) => { const [t, l, c] = formOf(g); return node('li', { class: `form ${c}`, title: `Round ${g.round}: ${l}` }, node('span', { 'aria-hidden': 'true' }, t), node('span', { class: 'sr' }, `Round ${g.round}: ${l}`)); }))) : '',
-    node('details', { class: 'facts-more' }, node('summary', {}, 'All player details'),
-      node('dl', { class: 'facts' }, ...facts.flatMap((x) => [node('dt', {}, x.label), node('dd', {}, x.value)]))),
-    node('a', { class: 'secondary pl-career-link', href: careerHref(playerKey({ fideId: player.fideId, name: player.name, federation: player.federation })), 'data-internal': '1' },
-      icon('M4 19V9', 'M10 19V5', 'M16 19v-7', 'M22 19H2'), 'Career, heatmaps & compare'));
+    node('p', { class: 'note pl-sub' }, 'Games and win percentage count games played over the board in this tournament; draws count as half a win.'));
 
   const oppName = (g) => playerName(g.opponent.name, g.opponent);
   const cards = node('ul', { class: 'cards game-cards', 'aria-label': 'Results by round' }, ...games.map((g) => {
@@ -390,19 +397,19 @@ function renderPlayer() {
       node('td', {}, oppName(g)),
       node('td', { class: 'n' }, g.opponent.points ?? '—'),
       node('td', { class: 'r' }, ...gameResult(g))))));
+  const played = games.filter((g) => g.kind !== 'pending').length;
+  const rounds = C.card('Results by round', games.length ? `${played} of ${games.length} round${games.length === 1 ? '' : 's'} with a result · results as reported by Chess-Results` : 'No rounds yet',
+    ...(games.length ? [cards, table] : []));
 
-  const links = node('section', { class: 'card links', 'aria-labelledby': 'other-t' },
-    node('h3', { id: 'other-t' }, 'Other tournaments'),
-    node('div', { id: 'pt-body' }),
-    node('h4', {}, 'More about this player'),
-    node('ul', {},
-      ...(fide ? [node('li', {}, node('a', { href: fide, target: '_blank', rel: 'noopener noreferrer' }, 'FIDE profile', node('span', { class: 'sr' }, ' (opens in a new tab)')),
-        node('span', { class: 'note' }, ` — FIDE ID ${player.fideId}; lists FIDE-rated events`))] : []),
-      node('li', {}, node('a', { href: PLAYER_SEARCH_URL, target: '_blank', rel: 'noopener noreferrer' }, 'Search Chess-Results players', node('span', { class: 'sr' }, ' (opens in a new tab)')),
-        node('span', { class: 'note' }, ` — search for “${player.name}”${player.fideId ? ` or FIDE ID ${player.fideId}` : ''}`))),
-    fide ? '' : node('p', { class: 'note' }, 'This player has no FIDE ID on Chess-Results, so there is no FIDE profile to link.'));
+  const compare = node('button', { type: 'button', class: 'secondary' }, C.icon('swords'), 'Compare with…');
+  compare.addEventListener('click', () => { history.pushState({}, '', startCompare({ key, name: player.name })); route('none'); window.scrollTo({ top: 0 }); });
+  const actions = node('div', { class: 'pl-actions' },
+    node('a', { class: 'button primary', href: careerHref(key), 'data-internal': '' }, C.icon('chart'), 'Career'),
+    compare,
+    fide ? node('a', { class: 'button secondary', href: fide, target: '_blank', rel: 'noopener noreferrer' }, C.icon('info'), 'FIDE profile', node('span', { class: 'sr' }, ' (opens in a new tab)')) : '');
 
-  el.list.append(profile, node('h3', { class: 'section-title' }, 'Results by round'), cards, table, links);
+  const details = facts.length ? C.card('Player details', '', node('dl', { class: 'facts' }, ...facts.flatMap((x) => [node('dt', {}, x.label), node('dd', {}, x.value)]))) : '';
+  el.list.append(node('div', { class: 'pl-page' }, profile, actions, rounds, C.bandsCard(games, 'Games over the board in this tournament · points / games'), node('div', { id: 'pt-body' }), details));
   renderPlayerTournaments();
 }
 
@@ -410,55 +417,32 @@ const fmtDate = (d) => {
   if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(d ?? '')) return d ?? '';
   return new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 };
-const nameKey = (v) => norm(String(v ?? '')).replace(/[^\p{L}\p{N}'\-\s]/gu, ' ').replace(/\s+/g, ' ').trim();
-const sameName = (a, b) => nameKey(a) === nameKey(b);
 
-/** Fill the "Other tournaments" list from the current `pt` state. */
+/** Fill the tournament list (career-page style) from the current `pt` state. */
 function renderPlayerTournaments() {
   const box = document.getElementById('pt-body');
   if (!box || !data?.player) return;
+  const head = () => careerParts.sectionTitle('Tournaments', 'h3', 'pl-h');
   if (!pt || pt.status === 'loading') {
-    box.replaceChildren(node('p', { class: 'note', role: 'status' }, 'Looking up this player’s tournaments in the Chess-Results player database…'));
+    box.replaceChildren(head(), node('p', { class: 'note', role: 'status' }, 'Looking up this player’s tournaments in the Chess-Results player database…'));
     return;
   }
   if (pt.status === 'error') {
-    box.replaceChildren(node('p', { class: 'status err', role: 'status' }, `Couldn’t load the tournament list. ${pt.message}`),
+    box.replaceChildren(head(), node('p', { class: 'status err', role: 'status' }, `Couldn’t load the tournament list. ${pt.message}`),
       node('button', { type: 'button', class: 'secondary', id: 'pt-retry' }, 'Try again'));
     return;
   }
   const d = pt.data;
   const list = d.tournaments;
   const how = d.matchedBy === 'fide'
-    ? node('p', { class: 'note' }, `${list.length} tournament${list.length === 1 ? '' : 's'} found by FIDE ID ${d.player.fideId} in the Chess-Results player database, newest first. Chess-Results shortens tournament names in this list.`)
-    : node('p', { class: 'note' }, `${list.length} tournament${list.length === 1 ? '' : 's'} found by name “${d.player.name.replace(/,\s*$/, '')}”${d.player.federation ? ` (${d.player.federation})` : ''}, newest first. This player has no FIDE ID, so tournaments are matched on the words of the name in any order (“First Last” and “Last, First” count as the same), ignoring punctuation and capitals. ${list.filter((t) => !sameName(t.playedAs, d.player.name)).length ? 'Entries typed differently are marked “Listed as”. ' : ''}A different person with the same name can be included, and tournaments where a name was spelled differently are missed. Chess-Results shortens tournament names in this list.`);
-  const kids = [how];
-  if (d.truncated) kids.push(node('p', { class: 'status warn' }, 'Chess-Results returned its maximum number of rows, so older tournaments may be missing. Use the player search below to see more.'));
-  if (!list.length) {
-    kids.push(node('p', {}, 'No tournaments found.'));
-    box.replaceChildren(...kids);
-    return;
-  }
-  const shown = pt.expanded ? list : list.slice(0, PT_PREVIEW);
-  const q = filterValue();
-  kids.push(node('ol', { class: 't-list', 'aria-label': 'Tournaments' }, ...shown.map((t) => {
-    const here = t.id === current.tournament;
-    const meta = [
-      t.endDate ? `Ended ${fmtDate(t.endDate)}` : null,
-      t.rank ? `Rank ${t.rank}${t.players ? ` of ${t.players}` : ''}` : null,
-      t.rounds ? `${t.rounds} rounds` : null,
-    ].filter(Boolean).join(' · ');
-    return node('li', {},
-      node('div', { class: 't-name' },
-        node('a', { href: urlFor(t.id, 1, 'pairings', q, { player: t.snr }).href, 'data-internal': '' }, t.name || t.id),
-        here ? node('span', { class: 'chip k-bye' }, 'This tournament') : ''),
-      node('div', { class: 'note' }, meta),
-      sameName(t.playedAs, data.player.name) ? '' : node('div', { class: 'note' }, `Listed as ${String(t.playedAs).replace(/,\s*$/, '')}`));
-  })));
-  if (list.length > PT_PREVIEW) {
-    kids.push(node('button', { type: 'button', class: 'secondary', id: 'pt-more', 'aria-expanded': String(!!pt.expanded) },
-      pt.expanded ? 'Show fewer' : `Show all ${list.length}`));
-  }
-  box.replaceChildren(...kids);
+    ? `Found by FIDE ID ${d.player.fideId} in the Chess-Results player database, newest first.`
+    : `Found by the name “${d.player.name.replace(/,\s*$/, '')}”${d.player.federation ? ` (${d.player.federation})` : ''}, newest first. With no FIDE ID, a different person with the same name can be included, and differently spelled entries are missed.`;
+  if (!list.length) { box.replaceChildren(head(), node('p', {}, 'No tournaments found.')); return; }
+  const sec = careerParts.tournamentList(list, current.tournament);
+  sec.append(node('p', { class: 'hint' }, how),
+    d.truncated ? node('p', { class: 'status warn' }, 'Chess-Results returned its maximum number of rows, so older tournaments may be missing.') : '');
+  box.replaceChildren(sec);
+  applyWidths(box);
 }
 
 async function loadPlayerTournaments(id, snr) {
@@ -880,7 +864,7 @@ function fillSiblings(list, currentId) {
 function showUpdated(at) {
   const t = new Date(at);
   el.retrieved.textContent = Number.isNaN(t.getTime()) ? '' : `Last updated: ${t.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`;
-  el.retrieved.title = 'When Chess Knight last fetched this page from Chess-Results';
+  el.retrieved.title = 'When Hall of Heroes last fetched this page from Chess-Results';
 }
 
 /** Status chip and one meta line in the tournament card (only facts the page itself shows). */
@@ -930,8 +914,8 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
   setUrl(id, round, view, url, { player, compare });
   // Leaving a comparison stops its background checks of other tournaments.
   if (ch && ch.key !== compareKey(id, compare)) ch.ctrl?.abort();
-  document.title = compare ? `Compare players ${compare.a} and ${compare.b} · ${id} · Chess Knight`
-    : player ? `Player ${player} · ${id} · Chess Knight` : `${view === 'ranking' ? 'Standings' : view === 'players' ? 'Players' : view === 'details' ? 'Details' : 'Round'}${view === 'details' || view === 'players' ? '' : ` ${round}`} · ${id} · Chess Knight`;
+  document.title = compare ? `Compare players ${compare.a} and ${compare.b} · ${id} · Hall of Heroes`
+    : player ? `Player ${player} · ${id} · Hall of Heroes` : `${view === 'ranking' ? 'Standings' : view === 'players' ? 'Players' : view === 'details' ? 'Details' : 'Round'}${view === 'details' || view === 'players' ? '' : ` ${round}`} · ${id} · Hall of Heroes`;
   el.input.value = id;
   showTournamentError('');
   updateChrome(id, round, view, player, compare);
@@ -952,15 +936,15 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
     if (player || compare) {
       setHero(null);
       document.title = compare
-        ? `${d.a.player.name} vs ${d.b.player.name} · ${d.tournament.name || id} · Chess Knight`
-        : `${d.player.name} · ${d.tournament.name || id} · Chess Knight`;
+        ? `${d.a.player.name} vs ${d.b.player.name} · ${d.tournament.name || id} · Hall of Heroes`
+        : `${d.player.name} · ${d.tournament.name || id} · Hall of Heroes`;
       renderBoards();
       if (compare) loadCompareHistory(id, compare);
       else loadPlayerTournaments(id, player);
       showUpdated(d.retrievedAt);
       return;
     }
-    document.title = `${d.tournament.name || id} · ${view === 'ranking' ? `Standings after ${round}` : view === 'players' ? 'Players' : view === 'details' ? 'Details' : `Round ${round}`} · Chess Knight`;
+    document.title = `${d.tournament.name || id} · ${view === 'ranking' ? `Standings after ${round}` : view === 'players' ? 'Players' : view === 'details' ? 'Details' : `Round ${round}`} · Hall of Heroes`;
     fillRounds(d.rounds, round);
     fillSiblings(d.siblings, id);
     setHero(d, view, round);
@@ -1020,7 +1004,7 @@ function route(urlMode) {
     el.view.hidden = true; el.filterWrap.hidden = true; el.list.replaceChildren();
     el.retrieved.textContent = ''; setStatus('');
     el.input.value = ''; showTournamentError('');
-    document.title = 'Chess Knight';
+    document.title = 'Hall of Heroes';
     return;
   }
   const id = normalizeTournamentId(rawTournament);
@@ -1248,7 +1232,6 @@ el.back.addEventListener('click', () => {
 });
 // Player links are real links (open in new tab works); a plain click navigates in place.
 el.list.addEventListener('click', (ev) => {
-  if (ev.target.closest('#pt-more')) { pt.expanded = !pt.expanded; renderPlayerTournaments(); return; }
   if (ev.target.closest('#pt-retry')) { pt = null; loadPlayerTournaments(current.tournament, current.player); return; }
   if (ev.target.closest('#ch-retry')) { ch = null; loadCompareHistory(current.tournament, current.compare); return; }
   if (ev.target.closest('#ch-more')) { checkShared(compareKey(current.tournament, current.compare)); return; }
@@ -1261,7 +1244,8 @@ el.list.addEventListener('click', (ev) => {
     window.scrollTo({ top: 0 });
     return;
   }
-  const internal = ev.target.closest('a[data-internal]');
+  // Links from the player screens' parts (data-pl) used on tournament pages navigate in place too.
+  const internal = ev.target.closest('a[data-internal]') ?? (ev.target.closest('#pl-view') ? null : ev.target.closest('a[data-pl]'));
   if (internal && ev.button === 0 && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey) {
     ev.preventDefault();
     history.pushState({}, '', internal.href);

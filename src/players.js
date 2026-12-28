@@ -33,7 +33,26 @@ const I = {
   chev: ['m9 6 6 6-6 6'],
   copy: ['M9 9h11v11H9z', 'M5 15V6a2 2 0 0 1 2-2h9'],
   x: ['M6 6l12 12', 'M18 6 6 18'],
+  // Section icons, one per kind of card, shared by the career, compare and tournament player pages.
+  grid: ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M3 14h7v7H3z', 'M14 14h7v7h-7z'],
+  bars: ['M5 20v-6', 'M12 20V8', 'M19 20V4', 'M3 20h18'],
+  calendar: ['M3 5h18v16H3z', 'M3 10h18', 'M8 3v4', 'M16 3v4'],
+  target: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18', 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8', 'M12 12h.01'],
+  clock: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18', 'M12 7v5l3 2'],
+  trophy: ['M8 21h8', 'M12 17v4', 'M7 4h10v5a5 5 0 0 1-10 0z', 'M17 5h3v2a3 3 0 0 1-3 3', 'M7 5H4v2a3 3 0 0 0 3 3'],
+  swords: ['M14.5 17.5 3 6V3h3l11.5 11.5', 'm13 19 6-6', 'm16 16 4 4', 'm19 21 2-2', 'M9.5 17.5 21 6V3h-3L6.5 14.5', 'm11 19-6-6', 'm8 16-4 4', 'm5 21-2-2'],
+  chart: ['M3 3v18h18', 'm7 14 4-4 4 4 5-6'],
+  rounds: ['M9 6h12', 'M9 12h12', 'M9 18h12', 'M4 6h.01', 'M4 12h.01', 'M4 18h.01'],
+  info: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18', 'M12 16v-4', 'M12 8h.01'],
 };
+const SECTION_ICON = {
+  'Results heatmap': 'grid', 'Finishing position': 'bars', 'Win percentage per month': 'calendar',
+  'Win percentage by opponent rating': 'target', 'Win percentage by time control': 'clock', Career: 'chart',
+  'Games between them': 'swords', 'Tournaments both played': 'trophy', 'Results by round': 'rounds', 'Player details': 'info',
+};
+/** Card heading with its section icon. */
+const sectionTitle = (title, tag = 'h3', cls) => node(tag, cls ? { class: cls } : {},
+  SECTION_ICON[title] || /^Tournaments/.test(title) ? node('span', { class: 'sec-ic', 'aria-hidden': 'true' }, icon(...I[SECTION_ICON[title] ?? 'trophy'])) : '', title);
 
 // ---------- URLs ----------
 const base = () => `${location.pathname}`;
@@ -95,7 +114,7 @@ function topBar(backHref, backLabel, title, extra) {
     extra ?? '');
 }
 function card(title, sub, ...kids) {
-  return node('section', { class: 'card cmp-block' }, node('h3', {}, title), sub ? node('p', { class: 'note pl-sub' }, sub) : '', ...kids);
+  return node('section', { class: 'card cmp-block' }, sectionTitle(title), sub ? node('p', { class: 'note pl-sub' }, sub) : '', ...kids);
 }
 function statusLine(text, tone = '') {
   return node('p', { class: `status ${tone}`.trim(), role: 'status' }, text);
@@ -178,7 +197,7 @@ export function showPlayers(sp) {
 // ---------- Find a player ----------
 async function showSearch(q, fed) {
   const my = run;
-  document.title = 'Find a player · Chess Knight';
+  document.title = 'Find a player · Hall of Heroes';
   const input = node('input', { id: 'pl-q', type: 'search', autocomplete: 'off', spellcheck: 'false', maxlength: '60', placeholder: 'Player name or FIDE ID', 'aria-describedby': 'pl-hint' });
   input.value = q;
   const form = node('form', { class: 'finder-row', role: 'search' },
@@ -267,7 +286,7 @@ async function showCareer(rawKey) {
   }
   if (my !== run) return;
   const P = { ...c.player, key: rawKey };
-  document.title = `${P.name} · Chess Knight`;
+  document.title = `${P.name} · Hall of Heroes`;
   const state = { loaded: null, hidden: [], failed: [] };
   const draw = () => { if (my === run) renderCareer(P, c, state, load); };
   const load = async () => {
@@ -382,10 +401,10 @@ function monthTable(rows, months) {
   node('p', { class: 'note hm-key' }, 'Darker brass = higher win percentage · dot = no games that month'));
 }
 
-function bandsCard(games) {
+function bandsCard(games, sub = 'Games over the board in the loaded tournaments · points / games') {
   const bands = scoreByRatingBand(games).filter((b) => b.played);
   if (!bands.length) return '';
-  return card('Win percentage by opponent rating', 'Games over the board in the loaded tournaments · points / games',
+  return card('Win percentage by opponent rating', sub,
     node('div', { class: 'hm-wrap' }, node('table', { class: 'bh-table' },
       node('thead', {}, node('tr', {}, ...bands.map((b) => node('th', { scope: 'col' }, b.label)))),
       node('tbody', {}, node('tr', {}, ...bands.map((b) => {
@@ -394,7 +413,7 @@ function bandsCard(games) {
       }))))));
 }
 
-function tournamentList(ts) {
+function tournamentList(ts, hereId) {
   const shown = 10;
   const item = (t) => {
     const r = rankNumber(t.rank);
@@ -402,14 +421,14 @@ function tournamentList(ts) {
     return node('li', {}, internalLink(tournamentHref(t.id, t.snr), { class: 's-item pl-t' },
       node('span', { class: 's-date', 'aria-hidden': 'true' }, node('span', { class: 'mon' }, monthOf(t.endDate).toUpperCase()), node('span', { class: 'day pl-yr' }, (t.endDate ?? '').slice(0, 4))),
       node('span', { class: 's-body' }, node('span', { class: 's-title' }, t.name),
-        node('span', { class: 's-meta' }, [t.rounds ? `${t.rounds} rounds` : '', t.players ? `${t.players} players` : '', live ? 'in progress' : ''].filter(Boolean).join(' · '))),
+        node('span', { class: 's-meta' }, [t.id === hereId ? 'this tournament' : '', t.rounds ? `${t.rounds} rounds` : '', t.players ? `${t.players} players` : '', live ? 'in progress' : ''].filter(Boolean).join(' · '))),
       r ? node('span', { class: `pl-rank${r <= 3 && !live ? ' lead' : ''}` }, node('span', { class: 'v' }, ordinal(r)), node('span', { class: 'l' }, t.players ? `of ${t.players}` : 'rank'))
         : node('span', { class: 'pl-rank' }, node('span', { class: 'l' }, 'no rank'))));
   };
   const list = node('ul', { class: 's-results pl-tlist' }, ...ts.slice(0, shown).map(item));
   const more = ts.length > shown ? node('button', { type: 'button', class: 'secondary pl-more' }, `Show all ${ts.length}`) : '';
   if (more) more.addEventListener('click', () => { list.replaceChildren(...ts.map(item)); applyWidths(list); more.remove(); });
-  return node('section', { class: 'pl-tsec' }, node('h3', { class: 'pl-h' }, `Tournaments (${ts.length})`), list, more);
+  return node('section', { class: 'pl-tsec' }, sectionTitle(`Tournaments (${ts.length})`, 'h3', 'pl-h'), list, more);
 }
 
 // ---------- Compare players ----------
@@ -431,7 +450,7 @@ async function showCompare(ka, kb) {
   }
   if (my !== run) return;
   A = { ...A, key: ka }; B = { ...B, key: kb };
-  document.title = `${shortName(A.player.name)} vs ${shortName(B.player.name)} · Chess Knight`;
+  document.title = `${shortName(A.player.name)} vs ${shortName(B.player.name)} · Hall of Heroes`;
   const shared = sharedTournaments(A.tournaments, B.tournaments, null);
   const st = { a: null, b: null, hidden: [], failed: [] };
   const draw = () => { if (my === run) renderCompare(A, B, shared, st, load); };
@@ -584,3 +603,12 @@ function renderCompare(A, B, shared, st, reload) {
 }
 
 export { playerKey };
+
+/** Pieces of the career page, reused by the tournament player page so both look the same. */
+export const careerParts = { card, avatar, bandsCard, tournamentList, sectionTitle, icon: (k) => icon(...I[k]), pct };
+/** Put a player into the compare picks and open the player search to choose the second one. */
+export function startCompare(p) {
+  const picks = readPicks().filter((x) => x.key !== p.key);
+  writePicks([...picks.slice(-1), { key: p.key, name: p.name }]);
+  return searchHref();
+}
