@@ -49,6 +49,7 @@ const SECTION_ICON = {
   'Results heatmap': 'grid', 'Finishing position': 'bars', 'Win percentage per month': 'calendar',
   'Win percentage by opponent rating': 'target', 'Win percentage by time control': 'clock', Career: 'chart',
   'Games between them': 'swords', 'Tournaments both played': 'trophy', 'Results by round': 'rounds', 'Player details': 'info',
+  'This tournament': 'chart', 'Round by round': 'grid', 'Score by opponent rating': 'target',
 };
 /** Card heading with its section icon. */
 const sectionTitle = (title, tag = 'h3', cls) => node(tag, cls ? { class: cls } : {},
@@ -120,6 +121,13 @@ function statusLine(text, tone = '') {
   return node('p', { class: `status ${tone}`.trim(), role: 'status' }, text);
 }
 function avatar(name, cls = 'avatar') {
+  // Profile avatars carry the Hall of Heroes monogram (light and dark artwork swap with the theme); small list avatars keep initials.
+  if (cls === 'avatar') {
+    const src = (t) => `${import.meta.env.BASE_URL}icons/hoh-${t}.png`;
+    return node('span', { class: 'avatar hoh', 'aria-hidden': 'true' },
+      node('img', { class: 'logo-l', src: src('light'), alt: '', width: '347', height: '96' }),
+      node('img', { class: 'logo-d', src: src('dark'), alt: '', width: '347', height: '96' }));
+  }
   return node('span', { class: cls, 'aria-hidden': 'true' }, initials(name));
 }
 
@@ -605,7 +613,7 @@ function renderCompare(A, B, shared, st, reload) {
 export { playerKey };
 
 /** Pieces of the career page, reused by the tournament player page so both look the same. */
-export const careerParts = { card, avatar, bandsCard, tournamentList, sectionTitle, icon: (k) => icon(...I[k]), pct };
+export const careerParts = { card, avatar, bandsCard, tournamentList, sectionTitle, gateCard, icon: (k) => icon(...I[k]), pct };
 /** Put a player into the compare picks and open the player search to choose the second one. */
 export function startCompare(p) {
   const picks = readPicks().filter((x) => x.key !== p.key);

@@ -476,23 +476,21 @@ function better(x, y, higher = true) {
   return higher ? [x > y, y > x] : [x < y, y < x];
 }
 
-function meetingSentence(g, aName, bName) {
-  if (g.kind === 'pending') return 'Not played yet.';
-  if (g.kind === 'played') return g.outcome === 'draw' ? 'Drawn.' : `${g.outcome === 'win' ? aName : bName} won.`;
-  if (g.kind === 'forfeit' && g.outcome) return `${g.outcome === 'win' ? aName : bName} won by forfeit.`;
-  return 'Special result, shown as reported.';
-}
-function meetingItem(g, A, B, head, meta) {
+const surname = (n) => String(n || '').split(',')[0].trim();
+const monShort = (d) => (/^\d{4}-\d{2}/.test(d ?? '') ? new Date(`${d.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' }) : '');
+/** One game between the two players as a card (same look as the career comparison page), from A's side. */
+function meetCard(g, A, B, { when, event, href, year }) {
   const aName = A.player.name;
-  const bName = B.player.name;
-  const sides = g.colour === 'white' ? [aName, bName] : g.colour === 'black' ? [bName, aName] : null;
-  return node('li', {},
-    node('div', { class: 't-name' }, head),
-    meta ? node('div', { class: 'note' }, meta) : '',
-    sides ? node('div', { class: 'meet sides' }, ...['white', 'black'].map((c, i) => node('span', { class: `colour ${c}` },
-      node('span', { class: 'swatch', 'aria-hidden': 'true' }), `${COLOUR[c]}: ${sides[i]}`))) : '',
-    node('div', { class: 'meet' }, node('strong', {}, meetingSentence(g, aName, bName)),
-      g.kind === 'pending' ? '' : node('span', { class: 'note' }, ` Result for ${aName} as reported: ${g.result || '—'}`)));
+  const o = outcomeCode(g);
+  const cls = g.kind === 'pending' ? 'f-p' : g.outcome ? `f-${g.outcome}` : 'f-o';
+  const sides = g.colour === 'white' ? [aName, B.player.name] : g.colour === 'black' ? [B.player.name, aName] : null;
+  const meta = [year, `Round ${g.round}`, g.board ? `Board ${g.board}` : '', sides ? `${surname(sides[0])} (W) – ${surname(sides[1])} (B)` : ''].filter(Boolean).join(' · ');
+  return node('li', { class: 'g-card' },
+    node('span', { class: 'g-rd' }, when),
+    node('span', { class: `disc ${g.colour === 'white' ? 'w' : g.colour === 'black' ? 'b' : 'none'}`, title: g.colour ? `${surname(aName)} had ${COLOUR[g.colour]}` : 'Colour not given' },
+      node('span', { class: 'sr' }, g.colour ? `${aName} had ${COLOUR[g.colour]}. ` : '')),
+    node('span', { class: 'g-opp' }, event ? (href ? node('a', { href, 'data-internal': '' }, event) : node('strong', {}, event)) : '', node('span', { class: 'note' }, meta)),
+    node('span', { class: `g-res ${cls}` }, g.kind === 'pending' ? 'Live' : g.result || o.code || '—', node('span', { class: 'sr' }, ` ${o.label} for ${aName}`)));
 }
 
 async function fetchPair(id, { a, b }, signal) {
@@ -528,8 +526,10 @@ function renderCompare() {
         node('div', { class: 'vs-score' }, node('span', { id: 'h2h-a' }, '–'), node('span', { class: 'dash', 'aria-hidden': 'true' }, ':'), node('span', { id: 'h2h-b' }, '–')),
         node('span', { class: 'vs-sub' }, pairing ? `Round ${pairing.round}${pairing.board ? ` · Board ${pairing.board}` : ''}` : 'This tournament')),
       side(B, snrB, colourB, 'b')),
+    node('div', { id: 'h2h-strip', class: 'pl-strip', hidden: '' }),
     node('p', { id: 'h2h-sum', class: 'vs-sum', role: 'status' }));
 
+  const titled = (t, id) => { const h = careerParts.sectionTitle(t); h.id = id; return h; };
   // ---- expected score (Elo) ----
   const na = ratingNumber(A.player.rating);
   const nb = ratingNumber(B.player.rating);
@@ -573,7 +573,7 @@ function renderCompare() {
       val(y, ly));
   };
   const statCard = node('section', { class: 'card cmp-block', 'aria-labelledby': 'cmp-stats' },
-    node('h3', { id: 'cmp-stats' }, 'This tournament'),
+    titled('This tournament', 'cmp-stats'),
     odds,
     node('ul', { class: 'stat-list', 'aria-label': `${A.player.name} (left) and ${B.player.name} (right)` }, ...stats.map(statRow)),
     node('p', { class: 'note' }, 'Brass marks the better figure. Wins and losses include forfeits; score % counts games played over the board.',
@@ -591,7 +591,7 @@ function renderCompare() {
       node('span', { 'aria-hidden': 'true' }, o.code), node('span', { class: 'sr' }, `${o.label}${opp ? ` against ${opp}` : ''}`));
   };
   const heat = node('section', { class: 'card cmp-block', 'aria-labelledby': 'cmp-heat' },
-    node('h3', { id: 'cmp-heat' }, 'Round by round'),
+    titled('Round by round', 'cmp-heat'),
     node('div', { class: 'hm-wrap' }, node('table', { class: 'hm-table' },
       node('caption', { class: 'sr' }, 'Result of each round for both players'),
       node('thead', {}, node('tr', {}, node('th', { scope: 'col' }, node('span', { class: 'sr' }, 'Player')), ...rounds.map((r) => node('th', { scope: 'col' }, `R${r}`)))),
@@ -612,7 +612,7 @@ function renderCompare() {
       node('span', { class: 'bs' }, `${formatScore(x.score) || '0'}/${x.played}`), node('span', { class: 'bp' }, `${Math.round(p * 100)}%`));
   };
   const bands = usedBands.length ? node('section', { class: 'card cmp-block', 'aria-labelledby': 'cmp-bands' },
-    node('h3', { id: 'cmp-bands' }, 'Score by opponent rating'),
+    titled('Score by opponent rating', 'cmp-bands'),
     node('div', { class: 'hm-wrap' }, node('table', { class: 'bh-table' },
       node('caption', { class: 'sr' }, 'Points scored against each opponent rating band, games played over the board'),
       node('thead', {}, node('tr', {}, node('th', { scope: 'col' }, node('span', { class: 'sr' }, 'Player')), ...usedBands.map((i) => node('th', { scope: 'col' }, ba[i].label)))),
@@ -623,13 +623,16 @@ function renderCompare() {
 
   // ---- meetings ----
   const here = meetingsIn(A.games, snrB);
-  const meet = node('section', { class: 'card links cmp-games', 'aria-labelledby': 'cmp-games-t' },
-    node('h3', { id: 'cmp-games-t' }, 'Games between them'),
-    node('h4', {}, 'In this tournament'),
+  const gamesTitle = careerParts.sectionTitle('Games between them');
+  gamesTitle.id = 'cmp-games-t';
+  const meet = node('section', { class: 'card cmp-block cmp-games', 'aria-labelledby': 'cmp-games-t' },
+    gamesTitle,
+    node('p', { class: 'note pl-sub' }, `Results from ${surname(A.player.name)}’s side; the disc is ${surname(A.player.name)}’s colour.`),
+    node('h4', { class: 'g-sub' }, 'This tournament'),
     here.length
-      ? node('ul', { class: 't-list', 'aria-label': 'Games in this tournament' }, ...here.map((g) => meetingItem(g, A, B, `Round ${g.round}`, g.board ? `Board ${g.board}` : '')))
-      : node('p', { class: 'note' }, 'They have not been paired with each other in this tournament.'),
-    node('h4', {}, 'In other tournaments on Chess-Results'),
+      ? node('ul', { class: 'cards game-cards', 'aria-label': 'Games in this tournament' }, ...here.map((g) => meetCard(g, A, B, { when: `R${g.round}` })))
+      : node('p', { class: 'note g-none' }, 'Not paired with each other in this tournament.'),
+    node('h4', { class: 'g-sub' }, 'Other tournaments'),
     node('div', { id: 'ch-body' }));
 
   el.list.append(header, statCard, heat, bands, meet);
@@ -660,6 +663,21 @@ function updateHeadToHead() {
     document.getElementById('cnt-b')?.replaceChildren(String(ch.lb.tournaments.length));
   } else if (ch?.status === 'error') {
     for (const id of ['cnt-a', 'cnt-b']) document.getElementById(id)?.replaceChildren('—');
+  }
+  // W/D/L squares from A's side, oldest first: other tournaments by end date, then this one by round.
+  const strip = document.getElementById('h2h-strip');
+  if (strip) {
+    const dated = [];
+    if (live) for (const t of ch.shared) { const r = ch.results.get(t.id); if (r?.status === 'ok') for (const g of r.meetings) dated.push([t.endDate || '', g, r.name || t.name]); }
+    dated.sort((x, y) => x[0].localeCompare(y[0]) || x[1].round - y[1].round);
+    for (const g of meetingsIn(A.games, current.compare.b)) dated.push(['~', g, 'This tournament']);
+    const chips = dated.filter(([, g]) => g.kind === 'played' || (g.kind === 'forfeit' && g.outcome)).map(([, g, name]) => {
+      const o = outcomeCode(g);
+      return node('span', { class: `hm ${o.cls} pl-chip`, title: `${name} · round ${g.round}: ${o.label} for ${A.player.name}` }, o.code, node('span', { class: 'sr' }, ` ${o.label}`));
+    });
+    strip.hidden = !chips.length;
+    strip.setAttribute('aria-label', `Results between them from ${A.player.name}'s side, oldest first`);
+    strip.replaceChildren(...chips);
   }
   const sum = document.getElementById('h2h-sum');
   if (!sum) return;
@@ -693,21 +711,24 @@ function renderCompareHistory() {
   const { la, lb, shared, results } = ch;
   const kids = [];
   const fide = la.matchedBy === 'fide' && lb.matchedBy === 'fide';
-  kids.push(node('p', { class: 'note' }, fide
+  const how = node('p', { class: 'hint' }, fide
     ? 'Tournaments are matched by both players’ FIDE IDs in the Chess-Results player database, then each shared tournament’s player page is checked for a game between them.'
-    : 'At least one player has no FIDE ID, so tournaments are matched by exact name and federation. A different player with the same name can be included, and tournaments where a name was spelled differently are missed.'));
+    : 'At least one player has no FIDE ID, so tournaments are matched by exact name and federation. A different player with the same name can be included, and tournaments where a name was spelled differently are missed.');
   for (const [P, l] of [[A, la], [B, lb]]) {
     if (l.truncated) kids.push(node('p', { class: 'status warn' }, `Chess-Results returned its maximum number of rows for ${P.player.name}, so older tournaments may be missing.`));
   }
   if (!shared.length) {
-    kids.push(node('p', {}, 'No other tournaments with both players were found.'));
+    kids.push(node('p', { class: 'note g-none' }, 'No other tournaments with both players were found.'), how);
     box.replaceChildren(...kids);
     return;
   }
   const done = shared.filter((t) => ['ok', 'error'].includes(results.get(t.id)?.status)).length;
-  const remaining = shared.filter((t) => !results.has(t.id) || results.get(t.id).status === 'error').length;
-  kids.push(node('p', { class: 'note', role: 'status' },
-    `${plural(shared.length, 'other tournament')} with both players. Checked ${done} of ${shared.length}, newest first${ch.running ? '…' : '.'}`));
+  // Finished tournaments Chess-Results hides behind its button: offered as the same button, not as failures.
+  const isHidden = (t) => results.get(t.id)?.status === 'error' && results.get(t.id).hidden;
+  const remaining = shared.filter((t) => (!results.has(t.id) || results.get(t.id).status === 'error') && !isHidden(t)).length;
+  kids.push(node('div', { class: 'ch-prog', role: 'status' },
+    node('span', { class: 'note' }, `${plural(shared.length, 'shared tournament')} · checked ${done} of ${shared.length}${ch.running ? '…' : ''}`),
+    node('span', { class: 'ch-bar', 'aria-hidden': 'true' }, node('i', { 'data-w': String(Math.round((done / shared.length) * 100)) }))));
 
   const found = [];
   for (const t of shared) {
@@ -715,15 +736,21 @@ function renderCompareHistory() {
     if (r?.status !== 'ok') continue;
     for (const g of r.meetings) {
       // The tournament page gives the full name; the player-database list shortens it.
-      const link = node('a', { href: urlFor(t.id, g.round, 'pairings', filterValue()).href, 'data-internal': '' }, r.name || t.name || t.id);
-      const meta = [t.endDate ? `Ended ${fmtDate(t.endDate)}` : null, `Round ${g.round}`, g.board ? `Board ${g.board}` : null].filter(Boolean).join(' · ');
-      found.push(meetingItem(g, A, B, link, meta));
+      found.push(meetCard(g, A, B, { when: monShort(t.endDate) || '—', year: (t.endDate || '').slice(0, 4), event: r.name || t.name || t.id, href: urlFor(t.id, g.round, 'pairings', filterValue()).href }));
     }
   }
-  if (found.length) kids.push(node('ul', { class: 't-list', 'aria-label': 'Games in other tournaments' }, ...found));
-  else if (!ch.running) kids.push(node('p', {}, `No games between them in the ${plural(done, 'tournament')} checked.`));
+  if (found.length) kids.push(node('ul', { class: 'cards game-cards', 'aria-label': 'Games in other tournaments' }, ...found));
+  else if (!ch.running) kids.push(node('p', { class: 'note g-none' }, `No games between them in the ${plural(done, 'tournament')} checked.`));
 
-  const failed = shared.filter((t) => results.get(t.id)?.status === 'error');
+  const hiddenTs = shared.filter(isHidden);
+  if (hiddenTs.length && !ch.running) {
+    const key = ch.key;
+    kids.push(careerParts.gateCard(hiddenTs.map((t) => ({ id: t.id, name: t.name || t.id })), () => {
+      for (const t of hiddenTs) results.delete(t.id);
+      checkShared(key);
+    }));
+  }
+  const failed = shared.filter((t) => results.get(t.id)?.status === 'error' && !isHidden(t));
   if (failed.length && !ch.running) {
     kids.push(node('p', { class: 'status warn' }, `Couldn’t check ${plural(failed.length, 'tournament')}: ${failed.map((t) => t.name || t.id).join('; ')}.`));
   }
@@ -732,7 +759,9 @@ function renderCompareHistory() {
       ? 'Try those again'
       : `Check ${Math.min(CH_BATCH, remaining)} more`));
   }
+  kids.push(how);
   box.replaceChildren(...kids);
+  applyWidths(box);
 }
 
 async function loadCompareHistory(id, pair) {
@@ -774,7 +803,7 @@ async function checkShared(key) {
         state.results.set(t.id, { status: 'ok', meetings: meetingsIn(d.games, t.snrB), name: d.tournament?.name || null });
       } catch (e) {
         if (e?.name === 'AbortError') { state.results.delete(t.id); continue; }
-        state.results.set(t.id, { status: 'error', message: e?.message });
+        state.results.set(t.id, { status: 'error', message: e?.message, hidden: e?.code === 'details_hidden' });
       }
       if (ch === state) renderCompareHistory();
     }

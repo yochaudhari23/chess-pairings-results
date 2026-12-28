@@ -626,9 +626,9 @@ a.button.primary { background: var(--accent); color: var(--accent-foreground); }
 .pl-shared .num { text-align: right; font-family: var(--font-num); font-weight: 700; font-size: 1rem; width: 3rem; }
 .pl-shared .num.lead { color: var(--accent-text); }
 .pl-career-link { display: flex; align-items: center; justify-content: center; gap: .4rem; margin-top: .75rem; min-height: 2.75rem; border-radius: var(--r-md); font-weight: 600; text-decoration: none; }
-.pl-view .game-cards .g-card { display: grid; grid-template-columns: 2.25rem auto minmax(0, 1fr) auto; gap: .625rem; align-items: center; padding: .625rem .75rem; background: var(--card-2); border-radius: var(--r-md); }
-.pl-view .game-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
-.pl-view .g-opp a { color: var(--foreground); }
+.game-cards .g-card { display: grid; grid-template-columns: 2.25rem auto minmax(0, 1fr) auto; gap: .625rem; align-items: center; padding: .625rem .75rem; background: var(--card-2); border-radius: var(--r-md); }
+.pl-view .game-cards, .cmp-games .game-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+.pl-view .g-opp a, .cmp-games .g-opp a { color: var(--foreground); }
 .pl-view .stat-row.pl-srow { grid-template-columns: 3.75rem minmax(0, 1fr) 6.5rem minmax(0, 1fr) 3.75rem; }
 @media (max-width: 379.98px) { .pl-view .stat-row.pl-srow { grid-template-columns: 3.25rem minmax(0, 1fr) 5.5rem minmax(0, 1fr) 3.25rem; } .pl-view .sl { font-size: .5625rem; } }
 .pl-search .s-count { font-size: .75rem; color: var(--muted-foreground); margin: .875rem 0 0; padding: 0 .125rem; }
@@ -669,3 +669,23 @@ a.button.primary { background: var(--accent); color: var(--accent-foreground); }
 
 .stat .v.txt { font-size: 1.05rem; line-height: 1.43; }
 .stat .l { overflow-wrap: normal; }
+
+/* Profile avatar: the HOH monogram on a quiet tile */
+.avatar.hoh { width: 4rem; height: 4rem; padding: 0 .45rem; background: var(--card-2); box-shadow: inset 0 0 0 1px var(--border); }
+.avatar.hoh img { display: block; width: 100%; height: auto; }
+.avatar.hoh .logo-d { display: none; }
+:root[data-theme="dark"] .avatar.hoh .logo-l { display: none; }
+:root[data-theme="dark"] .avatar.hoh .logo-d { display: block; }
+
+/* Games between them (tournament compare page): cards like the career comparison */
+.cmp-games .g-sub { margin: 1rem 0 .5rem; font-size: .6875rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-foreground); }
+.cmp-games .g-opp { min-width: 0; }
+.cmp-games .g-opp a, .cmp-games .g-opp strong { display: block; font-weight: 600; font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+.cmp-games .g-opp .note { display: block; font-size: .75rem; margin: .1rem 0 0; }
+.cmp-games .g-none { margin: 0; padding: .75rem; border-radius: var(--r-md); background: var(--card-2); }
+.cmp-games #ch-body > .hint { margin-top: .75rem; font-size: .75rem; }
+.cmp-games #ch-body > .game-cards + * { margin-top: .5rem; }
+.ch-prog { display: grid; gap: .35rem; margin: 0 0 .625rem; }
+.ch-bar { display: block; height: .3rem; border-radius: 99px; background: var(--card-2); overflow: hidden; }
+.ch-bar i { display: block; height: 100%; width: var(--w, 0%); background: var(--accent); border-radius: inherit; }
+.vs-card #h2h-strip { margin-top: .625rem; }
