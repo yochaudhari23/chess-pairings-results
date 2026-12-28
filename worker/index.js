@@ -3,10 +3,14 @@
 //   GET /api/ranking?tournament=tnr123&round=1
 //   GET /api/player?tournament=tnr123&player=12              (player = Chess-Results starting number)
 //   GET /api/player-tournaments?tournament=tnr123&player=12  (that player's tournaments in the Chess-Results player database)
+//   GET /api/player-search?q=Rao&fed=IND                     (players in the Chess-Results player database; q = name or FIDE ID)
+//   GET /api/player-career?key=fide:25012345                  (one player's tournaments; key from player-search)
 // Accepts ONLY a validated tournament ID + round/player number and builds every upstream URL itself
-// (fixed approved host); never forwards arbitrary URLs or client-supplied search terms.
+// (fixed approved host); never forwards arbitrary URLs. Search terms are validated (shared/search.js,
+// shared/players.js) and only ever filled into the source's own fixed search forms.
 import { normalizeTournamentId, parseRound, parsePlayerNo } from '../shared/ids.js';
 import { validateSearch } from '../shared/search.js';
+import { validatePlayerQuery, nameQueryFields, parsePlayerKey, groupPlayers } from '../shared/players.js';
 import { buildSourceUrl, buildPlayerUrl, buildDetailsUrl, PLAYER_SEARCH_URL, TOURNAMENT_SEARCH_URL } from '../shared/source.js';
 import {
   parsePairingsPage, parseRankingPage, parsePlayerPage, parseDetailsPage, parseTournamentSearch, parseSearchForm, parsePlayerSearch, decodeEntities,
@@ -166,49 +170,61 @@ const SEARCH_TEXT_FIELDS = ['txt_nachname', 'txt_vorname', 'txt_verein', 'txt_id
  * The player's tournaments from the Chess-Results player database. The search terms come from the
  * player page (FIDE ID when there is one, otherwise the exact recorded name + federation), never from the client.
  */
-async function playerTournaments(id, n, shown = false) {
-  const p = await playerPage(id, n, shown);
-  if (p.status !== 200) return { ...p, ttl: Math.min(p.ttl, ERR_TTL_MS) };
-  const player = p.body.player;
-  // Cache by search terms, so the same player opened from different tournaments costs one search.
+/**
+ * Run the Chess-Results player-database search once per field set and merge the rows.
+ * Each field set is { fide } or { last, first, fed }, already validated.
+ */
+async function searchPlayerDb(fieldSets, sortByFide = false) {
+  const rows = [];
+  let capped = false;
+  for (const v of fieldSets) {
+    const fields = Object.fromEntries(SEARCH_TEXT_FIELDS.map((k) => [k, '']));
+    if (v.fide) {
+      fields.txt_fideID = v.fide;
+    } else {
+      fields.txt_nachname = v.last;
+      fields.txt_vorname = v.first ?? '';
+      if (/^[A-Z]{3}$/.test(v.fed ?? '')) fields.txt_FED = v.fed;
+    }
+    const form = await fetchUpstream(PLAYER_SEARCH_URL);
+    const body = new URLSearchParams(parseSearchForm(form.html));
+    for (const [k, val] of Object.entries(fields)) body.set(`ctl00$P1$${k}`, val);
+    body.set('ctl00$P1$combo_Sort', sortByFide ? '2' : '0');
+    body.set('ctl00$P1$combo_anzahl_zeilen', SEARCH_MAX_ROWS);
+    body.set('ctl00$P1$cb_suchen', 'Search');
+    const result = await fetchUpstream(PLAYER_SEARCH_URL, {
+      method: 'POST',
+      body: body.toString(),
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: PLAYER_SEARCH_URL, ...(form.cookies ? { Cookie: form.cookies } : {}) },
+    });
+    const parsed = parsePlayerSearch(result.html);
+    rows.push(...parsed.rows);
+    if (parsed.rows.length >= SEARCH_ROW_CAP || (parsed.found ?? 0) > parsed.rows.length) capped = true;
+  }
+  return { rows, capped };
+}
+
+/** Field sets for one player: FIDE ID, or every stored spelling of the name (see nameSearchVariants). */
+function playerFieldSets(player) {
+  if (player.fideId) return [{ fide: player.fideId }];
+  return nameSearchVariants(player.name).map((v) => ({ ...v, fed: player.federation ?? '' }));
+}
+
+/** A player's tournament list, newest first, cached by search terms. */
+function careerOf(player) {
   const terms = player.fideId ? `fide:${player.fideId}` : `name:${nameKey(player.name)}|${player.federation ?? ''}`;
-  const r = await cached(`search:${terms}`, async () => {
+  return cached(`search:${terms}`, async () => {
     try {
-      const variants = player.fideId ? [null] : nameSearchVariants(player.name);
-      if (!variants.length) throw new PairingsError('player_not_found', 'This player has no name to search for.');
-      // One search per way the name may be stored (see nameSearchVariants); rows are merged.
-      const rows = [];
-      let capped = false;
-      for (const v of variants) {
-        const fields = Object.fromEntries(SEARCH_TEXT_FIELDS.map((k) => [k, '']));
-        if (player.fideId) {
-          fields.txt_fideID = player.fideId;
-        } else {
-          fields.txt_nachname = v.last;
-          fields.txt_vorname = v.first;
-          if (/^[A-Z]{3}$/.test(player.federation ?? '')) fields.txt_FED = player.federation;
-        }
-        const form = await fetchUpstream(PLAYER_SEARCH_URL);
-        const body = new URLSearchParams(parseSearchForm(form.html));
-        for (const [k, val] of Object.entries(fields)) body.set(`ctl00$P1$${k}`, val);
-        body.set('ctl00$P1$combo_Sort', player.fideId ? '2' : '0');
-        body.set('ctl00$P1$combo_anzahl_zeilen', SEARCH_MAX_ROWS);
-        body.set('ctl00$P1$cb_suchen', 'Search');
-        const result = await fetchUpstream(PLAYER_SEARCH_URL, {
-          method: 'POST',
-          body: body.toString(),
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: PLAYER_SEARCH_URL, ...(form.cookies ? { Cookie: form.cookies } : {}) },
-        });
-        const parsed = parsePlayerSearch(result.html);
-        rows.push(...parsed.rows);
-        if (parsed.rows.length >= SEARCH_ROW_CAP || (parsed.found ?? 0) > parsed.rows.length) capped = true;
-      }
+      const sets = playerFieldSets(player);
+      if (!sets.length) throw new PairingsError('player_not_found', 'This player has no name to search for.');
+      const { rows, capped } = await searchPlayerDb(sets, !!player.fideId);
       const { matchedBy, tournaments } = selectPlayerTournaments(rows, player);
+      const first = rows.find((r) => (player.fideId ? r.fideId === player.fideId : true));
       return {
         status: 200,
         ttl: SEARCH_TTL_MS,
         body: {
-          player: { name: player.name, fideId: player.fideId, federation: player.federation },
+          player: { name: player.name, fideId: player.fideId, federation: player.federation ?? first?.federation ?? null, club: first?.club ?? null },
           matchedBy,
           truncated: capped,
           tournaments,
@@ -216,11 +232,50 @@ async function playerTournaments(id, n, shown = false) {
         },
       };
     } catch (e) {
-      return failure(e, id);
+      return failure(e, null);
     }
   });
+}
+
+/**
+ * The player's tournaments from the Chess-Results player database. The search terms come from the
+ * player page (FIDE ID when there is one, otherwise the exact recorded name + federation), never from the client.
+ */
+async function playerTournaments(id, n, shown = false) {
+  const p = await playerPage(id, n, shown);
+  if (p.status !== 200) return { ...p, ttl: Math.min(p.ttl, ERR_TTL_MS) };
+  const player = p.body.player;
+  const r = await careerOf({ name: player.name, fideId: player.fideId, federation: player.federation });
   if (r.status !== 200) return r;
   return { ...r, body: { ...r.body, tournament: p.body.tournament, player: { snr: n, name: player.name, fideId: player.fideId, federation: player.federation } } };
+}
+
+/** Free-text player search (validated name or FIDE ID), grouped into distinct players. */
+function playerSearch(v) {
+  return cached(`psearch:${JSON.stringify(v)}`, async () => {
+    try {
+      const sets = v.fide ? [{ fide: v.fide }] : nameQueryFields(v.name).map((f) => ({ ...f, fed: v.fed }));
+      const { rows, capped } = await searchPlayerDb(sets, !!v.fide);
+      const players = groupPlayers(rows);
+      return { status: 200, ttl: SEARCH_TTL_MS, body: { query: v, players, truncated: capped, retrievedAt: new Date().toISOString() } };
+    } catch (e) {
+      return failure(e, null);
+    }
+  });
+}
+
+/** One player's career by key: FIDE ID, or name + federation. */
+async function playerCareer(key) {
+  const r = await careerOf({ name: key.name ?? '', fideId: key.fide, federation: key.fed || null });
+  if (r.status === 200 && !r.body.tournaments.length) {
+    return { ...r, status: 404, ttl: ERR_TTL_MS, body: errBody('player_not_found', 'No tournaments were found for this player on Chess-Results.') };
+  }
+  // A FIDE search learns the name from the rows.
+  if (r.status === 200 && key.fide) {
+    const name = r.body.tournaments[0]?.playedAs ?? r.body.player.name;
+    return { ...r, body: { ...r.body, player: { ...r.body.player, name } } };
+  }
+  return r;
 }
 
 /**
@@ -294,6 +349,18 @@ export async function handle(request, env = {}) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(request, env) });
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return json(request, env, 405, errBody('invalid_input', 'Method not allowed.'));
+  }
+  if (url.pathname === '/api/player-search') {
+    const p = validatePlayerQuery({ q: url.searchParams.get('q'), fed: url.searchParams.get('fed') });
+    if (!p.ok) return json(request, env, 400, errBody('invalid_input', p.message));
+    const r = await playerSearch(p.value);
+    return json(request, env, r.status, r.body, Math.min(r.ttl ? Math.floor(Math.max(0, r.exp - Date.now()) / 1000) : 0, 60));
+  }
+  if (url.pathname === '/api/player-career') {
+    const key = parsePlayerKey(url.searchParams.get('key'));
+    if (!key) return json(request, env, 400, errBody('invalid_input', 'Player must be a FIDE ID or a name.'));
+    const r = await playerCareer(key);
+    return json(request, env, r.status, r.body, Math.min(r.ttl && r.exp ? Math.floor(Math.max(0, r.exp - Date.now()) / 1000) : 0, 60));
   }
   if (url.pathname === '/api/tournament-search') {
     const p = validateSearch(Object.fromEntries(['name', 'location', 'from', 'to', 'country', 'state'].map((k) => [k, url.searchParams.get(k)])));

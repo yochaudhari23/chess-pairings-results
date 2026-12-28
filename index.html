@@ -21,6 +21,7 @@
       <img class="logo" src="./icons/knight.png" alt="" width="40" height="40" />
       <div class="brand-text"><h1>Chess Knight</h1><p class="sub">Pairings, results &amp; standings</p></div>
       <div class="hdr-actions">
+        <button type="button" id="find-player" class="icon-btn" title="Find a player" aria-label="Find a player"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8'/><path d='M3 21a7 7 0 0 1 10.5-6'/><path d='M17.5 19a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5'/><path d='m21 21-1.7-1.7'/></svg></button>
         <button type="button" id="change-tournament" class="icon-btn" title="Find another tournament" aria-label="Find another tournament" hidden><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx='11' cy='11' r='7'/><path d='m20 20-3.5-3.5'/></svg></button>
         <button type="button" id="theme-toggle" class="icon-btn" title="Switch theme" aria-label="Switch to dark theme"><svg class="ic sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx='12' cy='12' r='4'/><path d='M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41'/></svg><svg class="ic moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z'/></svg></button>
       </div>
@@ -114,6 +115,8 @@
       <div id="board-list"></div>
       <p id="retrieved" class="hint"></p>
     </section>
+
+    <section id="pl-view" class="pl-view" aria-live="polite" hidden></section>
   </main>
 
 </body>

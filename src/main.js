@@ -5,6 +5,8 @@ import { normalizeTournamentId, parseRound, parseTournamentInput, parsePlayerNo,
 import { buildSourceUrl, buildPlayerUrl, buildDetailsUrl, fideProfileUrl, PLAYER_SEARCH_URL } from '../shared/source.js';
 import { recordFromGames, meetingsIn, headToHead, formatScore, eloExpected, sharedTournaments, sourceNumber, ratingNumber, outcomeCode, scoreByRatingBand } from '../shared/compare.js';
 import { fetchData, searchTournaments, ApiError, markDetailsShown } from './api.js';
+import { node, icon } from './dom.js';
+import { initPlayers, showPlayers, hidePlayers, isPlayersUrl, searchHref, careerHref, playerKey } from './players.js';
 import { SEARCH_DEFAULTS, validateSearch } from '../shared/search.js';
 
 const $ = (id) => document.getElementById(id);
@@ -22,7 +24,12 @@ const el = {
 // After a tournament has loaded the ID form folds away behind one "Load another tournament" button.
 let formOpen = false;
 $('finder-close').addEventListener('click', () => { formOpen = false; syncForm(); el.change.focus(); });
+let playersMode = false;
 function syncForm() {
+  if (playersMode) {
+    $('page-tabs').hidden = true; el.form.hidden = true; el.change.hidden = false; $('finder-close').hidden = true;
+    return;
+  }
   const loaded = !el.view.hidden;
   $('page-tabs').hidden = !loaded;
   el.form.hidden = loaded && !formOpen;
@@ -47,7 +54,9 @@ nameMore.addEventListener('click', () => {
   nameMore.setAttribute('aria-expanded', String(open));
   nameMore.textContent = open ? 'Show less' : 'Show full name';
 });
-function openFinder() { formOpen = true; syncForm(); el.form.scrollIntoView({ block: 'start' }); el.input.focus(); el.input.select(); }
+function openFinder() {
+  if (playersMode) { history.pushState({}, '', location.pathname); route('none'); return; }
+  formOpen = true; syncForm(); el.form.scrollIntoView({ block: 'start' }); el.input.focus(); el.input.select(); }
 el.change.addEventListener('click', openFinder);
 
 // ---------- theme (light / dark) ----------
@@ -111,15 +120,6 @@ function setUrl(id, round, view, mode, extra = { player: current.player, compare
 }
 
 // ---------- rendering helpers ----------
-function node(tag, props = {}, ...kids) {
-  const n = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k === 'class') n.className = v;
-    else if (v !== undefined && v !== null) n.setAttribute(k, v);
-  }
-  n.append(...kids);
-  return n;
-}
 function setStatus(msg, tone = '') {
   el.status.textContent = msg;
   el.status.className = `status ${tone}`.trim();
@@ -160,14 +160,6 @@ function resultBlock(b) {
   return [node('span', { class: 'score' }, resultText(b)), node('span', { class: `chip k-${b.kind}` }, KIND_LABEL[b.kind] ?? 'Result'), ...note];
 }
 
-// Small outline icon built with DOM APIs (the CSP allows no inline HTML injection).
-function icon(...paths) {
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  for (const [k, v] of Object.entries({ class: 'ic', viewBox: '0 0 24 24', width: '16', height: '16', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.75', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(k, v);
-  for (const d of paths) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); svg.append(p); }
-  return svg;
-}
 
 /** "Compare" link for a board where both sides are players with a profile (not byes). */
 function compareLink(b) {
@@ -361,7 +353,9 @@ function renderPlayer() {
     games.length ? node('div', { class: 'form-strip' }, node('span', { class: 'note' }, 'Form'),
       node('ol', { 'aria-label': 'Results by round, in order' }, ...games.map((g) => { const [t, l, c] = formOf(g); return node('li', { class: `form ${c}`, title: `Round ${g.round}: ${l}` }, node('span', { 'aria-hidden': 'true' }, t), node('span', { class: 'sr' }, `Round ${g.round}: ${l}`)); }))) : '',
     node('details', { class: 'facts-more' }, node('summary', {}, 'All player details'),
-      node('dl', { class: 'facts' }, ...facts.flatMap((x) => [node('dt', {}, x.label), node('dd', {}, x.value)]))));
+      node('dl', { class: 'facts' }, ...facts.flatMap((x) => [node('dt', {}, x.label), node('dd', {}, x.value)]))),
+    node('a', { class: 'secondary pl-career-link', href: careerHref(playerKey({ fideId: player.fideId, name: player.name, federation: player.federation })), 'data-internal': '1' },
+      icon('M4 19V9', 'M10 19V5', 'M16 19v-7', 'M22 19H2'), 'Career, heatmaps & compare'));
 
   const oppName = (g) => playerName(g.opponent.name, g.opponent);
   const cards = node('ul', { class: 'cards game-cards', 'aria-label': 'Results by round' }, ...games.map((g) => {
@@ -993,7 +987,17 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
 
 // ---------- startup / routing ----------
 function route(urlMode) {
-  formOpen = false; syncForm();
+  formOpen = false;
+  const sp = new URLSearchParams(location.search);
+  playersMode = isPlayersUrl(sp);
+  document.body.classList.toggle('pl-mode', playersMode);
+  syncForm();
+  if (playersMode) {
+    seq++; controller?.abort(); ch?.ctrl?.abort();
+    showPlayers(sp);
+    return;
+  }
+  hidePlayers();
   const { rawTournament, rawRound, rawPlayer, rawCompare, view, q } = readUrl();
   el.filter.value = q;
   el.clearFilter.hidden = !q;
@@ -1287,6 +1291,8 @@ el.copy.addEventListener('click', async () => {
     el.copyStatus.append(node('a', { href: link }, link));
   }
 });
+initPlayers({ root: $('pl-view'), navigate: () => route('none') });
+$('find-player').addEventListener('click', () => { history.pushState({}, '', searchHref()); route('none'); window.scrollTo({ top: 0 }); });
 window.addEventListener('popstate', () => route('none'));
 route('replace');
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
