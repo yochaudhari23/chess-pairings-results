@@ -80,3 +80,21 @@ test('months, time controls and latest rating', () => {
   assert.deepEqual(winByTimeControl(loaded).rapid, { played: 1, winPct: 100 });
   assert.deepEqual(latestRating(loaded), { rating: 1650, title: null });
 });
+
+test('playerDetails: newest non-empty value per detail, skips per-tournament fields and 0 ratings', async () => {
+  const { playerDetails } = await import('../shared/players.js');
+  const older = { id: 'tnr1', name: 'Old Open', endDate: '2025-05-01', info: [
+    { label: 'Club/City', value: 'Pune' }, { label: 'Year of birth', value: '2012' }, { label: 'Rating international', value: '1450' }, { label: 'Points', value: '4' } ] };
+  const newer = { id: 'tnr2', name: 'New Open', endDate: '2026-11-01', info: [
+    { label: 'Name', value: 'X' }, { label: 'Starting rank', value: '7' }, { label: 'Club/City', value: 'Kolhapur' },
+    { label: 'Rating international', value: '0' }, { label: 'Performance rating', value: '1600' }, { label: 'Federation', value: 'IND' } ] };
+  const d = playerDetails([older, newer]);
+  const get = (l) => d.find((x) => x.label === l);
+  assert.equal(get('Club/City').value, 'Kolhapur');
+  assert.equal(get('Club/City').from.id, 'tnr2');
+  assert.equal(get('Rating international').value, '1450');
+  assert.equal(get('Year of birth').value, '2012');
+  assert.equal(get('Federation').value, 'IND');
+  for (const l of ['Name', 'Starting rank', 'Points', 'Performance rating']) assert.equal(get(l), undefined);
+  assert.deepEqual(playerDetails(null), []);
+});

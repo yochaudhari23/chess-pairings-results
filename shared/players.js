@@ -172,3 +172,26 @@ export function latestRating(loaded) {
 
 /** Points as a number from a loaded page's player block (5,5 → 5.5). */
 export const pointsOf = (t) => sourceNumber(t?.player?.points);
+
+// Details that describe one tournament, not the player (shown on the tournament player page instead).
+const PER_EVENT = /^(name|title|starting rank|performance|points|rank|rating change|rtg|rp\b|tiebreak)/i;
+// The source writes 0 for "none" in rating and ID fields.
+const ZERO_NONE = /rating|ident|fide|elo/i;
+/**
+ * The player's Chess-Results details (club, year of birth, ratings, IDs…), each from the newest loaded
+ * tournament page that has a value for it. Returns [{ label, value, from: { id, name, endDate } }].
+ */
+export function playerDetails(loaded) {
+  const pages = [...(loaded ?? [])].sort((a, b) => String(b.endDate ?? '').localeCompare(String(a.endDate ?? '')));
+  const out = new Map();
+  for (const t of pages) {
+    for (const x of t.info ?? []) {
+      const label = String(x.label ?? '').trim();
+      const value = String(x.value ?? '').trim();
+      if (!label || !value || PER_EVENT.test(label) || (ZERO_NONE.test(label) && /^0+$/.test(value))) continue;
+      const key = label.toLowerCase();
+      if (!out.has(key)) out.set(key, { label, value, from: { id: t.id, name: t.name, endDate: t.endDate ?? null } });
+    }
+  }
+  return [...out.values()];
+}

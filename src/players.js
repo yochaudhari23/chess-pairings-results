@@ -7,7 +7,7 @@ import { node, icon, applyWidths } from './dom.js';
 import { fetchData, searchPlayers, fetchCareer, markDetailsShown, ApiError } from './api.js';
 import {
   validatePlayerQuery, parsePlayerKey, playerKey, careerSummary, rankNumber, finishPercent, ordinal, winStats,
-  lastTwelveMonths, winByMonth, winByTimeControl, latestRating,
+  lastTwelveMonths, winByMonth, winByTimeControl, latestRating, playerDetails,
 } from '../shared/players.js';
 import { outcomeCode, scoreByRatingBand, meetingsIn, headToHead, formatScore, sharedTournaments } from '../shared/compare.js';
 import { fideProfileUrl } from '../shared/source.js';
@@ -150,7 +150,7 @@ async function loadPages(list, signal) {
   const res = await pool(list, async (t) => {
     try {
       const d = await fetchData('player', t.id, t.snr, signal);
-      return { ok: { ...t, player: d.player, games: d.games ?? [] } };
+      return { ok: { ...t, player: d.player, info: d.info ?? [], games: d.games ?? [] } };
     } catch (e) {
       if (e?.name === 'AbortError') throw e;
       return e instanceof ApiError && e.code === 'details_hidden' ? { hidden: t } : { failed: t };
@@ -336,7 +336,7 @@ function renderCareer(P, c, st, reload) {
     node('p', { class: 'note pl-sub' }, st.loaded === null ? `Loading round results for the newest ${Math.min(DETAIL_TOURNAMENTS, ts.length)} tournaments…`
       : `Games and win percentage: ${loaded.length} newest tournament${loaded.length === 1 ? '' : 's'} with round results (draws count as half a win). Events and finishes: all ${sum.events}.`));
 
-  const blocks = [topBar(searchHref(), 'Back to player search', 'Player career', copy), head, gateCard(st.hidden, reload)];
+  const blocks = [topBar(searchHref(), 'Back to player search', 'Player career', copy), head, gateCard(st.hidden, reload), detailsCard(st.loaded)];
   if (st.failed.length) blocks.push(statusLine(`${st.failed.length} tournament page${st.failed.length === 1 ? '' : 's'} could not be read from Chess-Results.`, 'warn'));
   if (loaded.length) blocks.push(heatmapCard(loaded));
   blocks.push(finishCard(done));
@@ -357,6 +357,34 @@ function renderCareer(P, c, st, reload) {
   blocks.push(node('p', { class: 'hint' }, `Source: Chess-Results player database${c.truncated ? ' (result capped by the source; some tournaments may be missing)' : ''}. ${c.matchedBy === 'fide' ? 'Matched by FIDE ID.' : 'Matched by exact name and federation.'}`));
   root.replaceChildren(...blocks.filter(Boolean));
   applyWidths(root);
+}
+
+const DETAILS_NOTE = 'As entered by organisers on Chess-Results; newest value among the tournaments loaded.';
+/** Career page: the player's Chess-Results details (club, year of birth, ratings, IDs…). */
+function detailsCard(loaded) {
+  if (loaded === null) return card('Player details', '', node('p', { class: 'note' }, 'Loading from the newest tournament pages…'));
+  const d = playerDetails(loaded);
+  if (!d.length) return loaded.length ? '' : card('Player details', '', node('p', { class: 'note' }, 'Shown once a tournament page with this player’s details is loaded.'));
+  return card('Player details', '',
+    node('dl', { class: 'facts pl-facts' }, ...d.flatMap((x) => [node('dt', {}, x.label),
+      node('dd', { title: `From ${x.from.name || x.from.id}` }, x.value)])),
+    node('p', { class: 'note' }, DETAILS_NOTE));
+}
+/** Compare page: both players' details side by side. */
+function detailsCompareCard(la, lb, nA, nB) {
+  if (la === null || lb === null) return card('Player details', '', node('p', { class: 'note' }, 'Loading from the newest tournament pages…'));
+  const da = playerDetails(la);
+  const db = playerDetails(lb);
+  const labels = [];
+  for (const x of [...da, ...db]) if (!labels.some((l) => l.toLowerCase() === x.label.toLowerCase())) labels.push(x.label);
+  if (!labels.length) return '';
+  const val = (list, l) => list.find((x) => x.label.toLowerCase() === l.toLowerCase());
+  const td = (x) => node('td', x ? { title: `From ${x.from.name || x.from.id}` } : { class: 'none' }, x ? x.value : '—');
+  return card('Player details', '', node('div', { class: 'hm-wrap' }, node('table', { class: 'pl-shared pl-dtable' },
+    node('caption', { class: 'sr' }, `Player details: ${nA} and ${nB}`),
+    node('thead', {}, node('tr', {}, node('th', { scope: 'col' }, 'Detail'), node('th', { scope: 'col', title: nA }, shortName(nA)), node('th', { scope: 'col', title: nB }, shortName(nB)))),
+    node('tbody', {}, ...labels.map((l) => node('tr', {}, node('th', { scope: 'row' }, l), td(val(da, l)), td(val(db, l))))))),
+  node('p', { class: 'note' }, DETAILS_NOTE));
 }
 
 /** Round-by-round heatmap: one row per tournament (newest first), one square per round. */
@@ -568,6 +596,7 @@ function renderCompare(A, B, shared, st, reload) {
   const blocks = [topBar(searchHref(), 'Back to player search', 'Compare players', swap), vsCard, gateCard(st.hidden, reload)];
   if (st.failed.length) blocks.push(statusLine(`${st.failed.length} tournament page${st.failed.length === 1 ? '' : 's'} could not be read from Chess-Results.`, 'warn'));
   blocks.push(statsCard);
+  blocks.push(detailsCompareCard(st.a, st.b, nA, nB));
   if (!waiting && (la.length || lb.length)) {
     const months = lastTwelveMonths();
     blocks.push(card('Win percentage per month', 'Last 12 months, by the month each tournament ended',

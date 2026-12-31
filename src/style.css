@@ -697,3 +697,9 @@ a.button.primary { background: var(--accent); color: var(--accent-foreground); }
 .pl-t-main:hover .s-title { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
 a.pl-rank { color: inherit; text-decoration: none; box-shadow: inset 0 0 0 1px var(--border); }
 a.pl-rank:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* Player details on career and compare pages */
+.pl-facts { margin: 0; }
+.pl-dtable td { font-weight: 600; }
+.pl-dtable td.none { color: var(--muted-foreground); font-weight: 400; }
+.pl-dtable thead th + th { width: 34%; }
