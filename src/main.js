@@ -434,13 +434,9 @@ function renderPlayerTournaments() {
   }
   const d = pt.data;
   const list = d.tournaments;
-  const how = d.matchedBy === 'fide'
-    ? `Found by FIDE ID ${d.player.fideId} in the Chess-Results player database, newest first.`
-    : `Found by the name “${d.player.name.replace(/,\s*$/, '')}”${d.player.federation ? ` (${d.player.federation})` : ''}, newest first. With no FIDE ID, a different person with the same name can be included, and differently spelled entries are missed.`;
   if (!list.length) { box.replaceChildren(head(), node('p', {}, 'No tournaments found.')); return; }
   const sec = careerParts.tournamentList(list, current.tournament);
-  sec.append(node('p', { class: 'hint' }, how),
-    d.truncated ? node('p', { class: 'status warn' }, 'Chess-Results returned its maximum number of rows, so older tournaments may be missing.') : '');
+  sec.append(d.truncated ? node('p', { class: 'status warn' }, 'Chess-Results returned its maximum number of rows, so older tournaments may be missing.') : '');
   box.replaceChildren(sec);
   applyWidths(box);
 }
@@ -710,15 +706,11 @@ function renderCompareHistory() {
   const { a: A, b: B } = data;
   const { la, lb, shared, results } = ch;
   const kids = [];
-  const fide = la.matchedBy === 'fide' && lb.matchedBy === 'fide';
-  const how = node('p', { class: 'hint' }, fide
-    ? 'Tournaments are matched by both players’ FIDE IDs in the Chess-Results player database, then each shared tournament’s player page is checked for a game between them.'
-    : 'At least one player has no FIDE ID, so tournaments are matched by exact name and federation. A different player with the same name can be included, and tournaments where a name was spelled differently are missed.');
   for (const [P, l] of [[A, la], [B, lb]]) {
     if (l.truncated) kids.push(node('p', { class: 'status warn' }, `Chess-Results returned its maximum number of rows for ${P.player.name}, so older tournaments may be missing.`));
   }
   if (!shared.length) {
-    kids.push(node('p', { class: 'note g-none' }, 'No other tournaments with both players were found.'), how);
+    kids.push(node('p', { class: 'note g-none' }, 'No other tournaments with both players were found.'));
     box.replaceChildren(...kids);
     return;
   }
@@ -759,7 +751,6 @@ function renderCompareHistory() {
       ? 'Try those again'
       : `Check ${Math.min(CH_BATCH, remaining)} more`));
   }
-  kids.push(how);
   box.replaceChildren(...kids);
   applyWidths(box);
 }

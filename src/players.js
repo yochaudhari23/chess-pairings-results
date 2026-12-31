@@ -354,12 +354,11 @@ function renderCareer(P, c, st, reload) {
   });
   blocks.push(node('div', { class: 'pl-actions' }, pick,
     fide ? node('a', { class: 'button secondary', href: fide, target: '_blank', rel: 'noopener noreferrer' }, icon(...I.ext), 'FIDE profile') : ''));
-  blocks.push(node('p', { class: 'hint' }, `Source: Chess-Results player database${c.truncated ? ' (result capped by the source; some tournaments may be missing)' : ''}. ${c.matchedBy === 'fide' ? 'Matched by FIDE ID.' : 'Matched by exact name and federation.'}`));
+  if (c.truncated) blocks.push(statusLine('Chess-Results returned its maximum number of rows, so older tournaments may be missing.', 'warn'));
   root.replaceChildren(...blocks.filter(Boolean));
   applyWidths(root);
 }
 
-const DETAILS_NOTE = 'As entered by organisers on Chess-Results; newest value among the tournaments loaded.';
 /** Career page: the player's Chess-Results details (club, year of birth, ratings, IDs…). */
 function detailsCard(loaded) {
   if (loaded === null) return card('Player details', '', node('p', { class: 'note' }, 'Loading from the newest tournament pages…'));
@@ -367,8 +366,7 @@ function detailsCard(loaded) {
   if (!d.length) return loaded.length ? '' : card('Player details', '', node('p', { class: 'note' }, 'Shown once a tournament page with this player’s details is loaded.'));
   return card('Player details', '',
     node('dl', { class: 'facts pl-facts' }, ...d.flatMap((x) => [node('dt', {}, x.label),
-      node('dd', { title: `From ${x.from.name || x.from.id}` }, x.value)])),
-    node('p', { class: 'note' }, DETAILS_NOTE));
+      node('dd', { title: `From ${x.from.name || x.from.id}` }, x.value)])));
 }
 /** Compare page: both players' details side by side. */
 function detailsCompareCard(la, lb, nA, nB) {
@@ -383,8 +381,7 @@ function detailsCompareCard(la, lb, nA, nB) {
   return card('Player details', '', node('div', { class: 'hm-wrap' }, node('table', { class: 'pl-shared pl-dtable' },
     node('caption', { class: 'sr' }, `Player details: ${nA} and ${nB}`),
     node('thead', {}, node('tr', {}, node('th', { scope: 'col' }, 'Detail'), node('th', { scope: 'col', title: nA }, shortName(nA)), node('th', { scope: 'col', title: nB }, shortName(nB)))),
-    node('tbody', {}, ...labels.map((l) => node('tr', {}, node('th', { scope: 'row' }, l), td(val(da, l)), td(val(db, l))))))),
-  node('p', { class: 'note' }, DETAILS_NOTE));
+    node('tbody', {}, ...labels.map((l) => node('tr', {}, node('th', { scope: 'row' }, l), td(val(da, l)), td(val(db, l))))))));
 }
 
 /** Round-by-round heatmap: one row per tournament (newest first), one square per round. */
