@@ -195,3 +195,18 @@ export function playerDetails(loaded) {
   }
   return [...out.values()];
 }
+
+/** A name as an order-free word set: "Maktedar, Shaurya" and "Shaurya Maktedar" give the same key. */
+export const nameWords = (n) => String(n ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
+/**
+ * Whether player `p` ({ key?, name, fideId?, federation? }) is the saved player `me`.
+ * FIDE IDs decide when both have one; otherwise the same words in the name (any order), and the same federation when both are known.
+ */
+export function samePlayer(me, p) {
+  if (!me || !p) return false;
+  if (me.key && p.key && me.key === p.key) return true;
+  if (me.fideId && p.fideId) return String(me.fideId) === String(p.fideId);
+  const a = nameWords(me.name);
+  return !!a && a === nameWords(p.name) && (!me.federation || !p.federation || me.federation.toUpperCase() === String(p.federation).toUpperCase());
+}

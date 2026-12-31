@@ -6,9 +6,10 @@ import { buildSourceUrl, buildPlayerUrl, buildDetailsUrl, fideProfileUrl } from 
 import { recordFromGames, meetingsIn, headToHead, formatScore, eloExpected, sharedTournaments, sourceNumber, ratingNumber, outcomeCode, scoreByRatingBand } from '../shared/compare.js';
 import { fetchData, searchTournaments, ApiError, markDetailsShown } from './api.js';
 import { node, icon, applyWidths } from './dom.js';
-import { initPlayers, showPlayers, hidePlayers, isPlayersUrl, searchHref, careerHref, playerKey, careerParts, startCompare } from './players.js';
+import { initPlayers, showPlayers, hidePlayers, isPlayersUrl, searchHref, careerHref, vsHref, playerKey, careerParts, startCompare } from './players.js';
 import { SEARCH_DEFAULTS, validateSearch } from '../shared/search.js';
 import { validatePlayerQuery, winStats } from '../shared/players.js';
+import { getMe, isMe, onMeChange } from './me.js';
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -16,7 +17,7 @@ const el = {
   view: $('view'), name: $('t-name'), select: $('round-select'), prev: $('prev'), next: $('next'),
   sibWrap: $('sibling-wrap'), sib: $('sibling-select'), tabs: [...document.querySelectorAll('.view-tabs button[data-view]')],
   refresh: $('refresh'), copy: $('copy'), copyStatus: $('copy-status'), source: $('source-link'),
-  results: $('results'), filterWrap: $('filter-wrap'), filter: $('filter'), clearFilter: $('clear-filter'),
+  results: $('results'), filterWrap: $('filter-wrap'), filter: $('filter'), clearFilter: $('clear-filter'), meFilter: $('me-filter'), myCareer: $('my-career'),
   status: $('status'), list: $('board-list'), retrieved: $('retrieved'),
   change: $('change-tournament'), back: $('back-to-list'), backLabel: $('back-label'), roundNav: $('round-nav'),
   pills: $('round-pills'), tStatus: $('t-status'), tMeta: $('t-meta'),
@@ -151,6 +152,7 @@ function playerName(name, info, { rating = true, points = false } = {}) {
   const meta = [];
   if (rating && info?.rating) meta.push(node('span', { class: 'rtg' }, node('span', { class: 'sr' }, 'rating '), info.rating));
   if (points && info?.points != null) meta.push(node('span', { class: 'pts-tag' }, node('span', { class: 'sr' }, 'points before this round '), `${showPts(info.points)} ${info.points === '1' ? 'pt' : 'pts'}`));
+  if (isMe({ name, federation: info?.federation, fideId: info?.fideId })) kids.push(' ', careerParts.youTag());
   const nm = node('span', { class: 'pn', title: label }, ...kids);
   return node('span', { class: 'pname' }, nm, ...(meta.length ? [' ', node('span', { class: 'meta' }, ...meta)] : []));
 }
@@ -361,6 +363,7 @@ function renderPlayer() {
 
   const profile = node('section', { class: 'card profile', 'aria-labelledby': 'player-name' },
     node('div', { class: 'p-head' }, C.avatar(player.name),
+      C.meToggle({ key, name: player.name, fideId: player.fideId, federation: player.federation }),
       node('div', { class: 'p-id' },
         node('h2', { id: 'player-name' }, player.title ? node('abbr', { class: 'title', title: 'Title' }, player.title) : '', player.title ? ' ' : '', player.name),
         node('p', { class: 'note' }, [player.federation, player.fideId ? `FIDE ${player.fideId}` : 'No FIDE ID', club].filter(Boolean).join(' · ')))),
@@ -401,10 +404,14 @@ function renderPlayer() {
   const rounds = C.card('Results by round', games.length ? `${played} of ${games.length} round${games.length === 1 ? '' : 's'} with a result · results as reported by Chess-Results` : 'No rounds yet',
     ...(games.length ? [cards, table] : []));
 
+  const me = getMe();
+  const vsMe = me && !isMe({ key, name: player.name, fideId: player.fideId, federation: player.federation })
+    ? node('a', { class: 'button primary', href: vsHref(me.key, key), 'data-internal': '' }, C.icon('swords'), 'Compare with me') : '';
   const compare = node('button', { type: 'button', class: 'secondary' }, C.icon('swords'), 'Compare with…');
   compare.addEventListener('click', () => { history.pushState({}, '', startCompare({ key, name: player.name })); route('none'); window.scrollTo({ top: 0 }); });
   const actions = node('div', { class: 'pl-actions' },
-    node('a', { class: 'button primary', href: careerHref(key), 'data-internal': '' }, C.icon('chart'), 'Career'),
+    vsMe,
+    node('a', { class: `button ${vsMe ? 'secondary' : 'primary'}`, href: careerHref(key), 'data-internal': '' }, C.icon('chart'), 'Career'),
     compare,
     fide ? node('a', { class: 'button secondary', href: fide, target: '_blank', rel: 'noopener noreferrer' }, C.icon('info'), 'FIDE profile', node('span', { class: 'sr' }, ' (opens in a new tab)')) : '');
 
@@ -841,9 +848,32 @@ function renderDetails() {
   el.list.append(...kids);
 }
 
+/** The saved player's name as written in the loaded tournament data, or null when they are not in it. */
+function myNameHere() {
+  if (!getMe() || !data) return null;
+  const names = data.boards ? data.boards.flatMap((b) => [b.white, b.black])
+    : data.rows && data.nameCol >= 0 ? data.rows.map((r) => r[data.nameCol]) : [];
+  const n = names.find((x) => x && isMe({ name: x }));
+  return n ? n.replace(/,\s*$/, '').trim() : null;
+}
+function syncMeFilter() {
+  const mine = current.player || current.compare ? null : myNameHere();
+  el.meFilter.hidden = !mine;
+  el.meFilter.dataset.name = mine ?? '';
+  const on = !!mine && filterValue() === mine;
+  el.meFilter.setAttribute('aria-pressed', String(on));
+  el.meFilter.title = on ? 'Show everyone again' : `Show only ${mine ?? 'you'}`;
+}
+function syncMyCareer() {
+  const me = getMe();
+  el.myCareer.hidden = !me;
+  if (me) { el.myCareer.href = careerHref(me.key); el.myCareer.title = `Your career: ${me.name}`; el.myCareer.setAttribute('aria-label', `Your career (${me.name})`); }
+}
+
 function renderBoards() {
   el.list.replaceChildren();
   el.clearFilter.hidden = !filterValue();
+  syncMeFilter();
   if (!data) return;
   if (current.compare) return data.a ? renderCompare() : undefined;
   if (current.player) return renderPlayer();
@@ -1292,6 +1322,21 @@ el.filter.addEventListener('input', () => {
   renderBoards();
   if (current.tournament) setUrl(current.tournament, current.round, current.view, 'replace');
 });
+el.meFilter.addEventListener('click', () => {
+  const mine = el.meFilter.dataset.name;
+  if (!mine) return;
+  el.filter.value = filterValue() === mine ? '' : mine;
+  renderBoards();
+  if (current.tournament) setUrl(current.tournament, current.round, current.view, 'replace');
+});
+el.myCareer.addEventListener('click', (ev) => {
+  if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+  ev.preventDefault();
+  history.pushState({}, '', el.myCareer.href); route('none'); window.scrollTo({ top: 0 });
+});
+// The player screens redraw themselves when their toggle is pressed; tournament pages redraw here (also for changes made in another tab).
+onMeChange(() => { syncMyCareer(); if (!playersMode) renderBoards(); });
+syncMyCareer();
 el.clearFilter.addEventListener('click', () => {
   el.filter.value = '';
   renderBoards();

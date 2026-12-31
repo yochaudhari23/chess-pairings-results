@@ -11,6 +11,7 @@ import {
 } from '../shared/players.js';
 import { outcomeCode, scoreByRatingBand, meetingsIn, headToHead, formatScore, sharedTournaments } from '../shared/compare.js';
 import { fideProfileUrl } from '../shared/source.js';
+import { getMe, isMe, setMe, clearMe } from './me.js';
 
 const DEFAULT_FED = 'IND';
 const DETAIL_TOURNAMENTS = 8; // round results loaded for the newest tournaments (career)
@@ -44,6 +45,8 @@ const I = {
   chart: ['M3 3v18h18', 'm7 14 4-4 4 4 5-6'],
   rounds: ['M9 6h12', 'M9 12h12', 'M9 18h12', 'M4 6h.01', 'M4 12h.01', 'M4 18h.01'],
   info: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18', 'M12 16v-4', 'M12 8h.01'],
+  me: ['M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8', 'M4 21a8 8 0 0 1 16 0'],
+  meOn: ['M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8', 'M3 21a7 7 0 0 1 11-5.7', 'm16 19 2 2 4-4'],
 };
 const SECTION_ICON = {
   'Results heatmap': 'grid', 'Finishing position': 'bars', 'Win percentage per month': 'calendar',
@@ -130,6 +133,19 @@ function avatar(name, cls = 'avatar') {
       node('img', { class: 'logo-d', src: src('dark'), alt: '', width: '347', height: '96' }));
   }
   return node('span', { class: cls, 'aria-hidden': 'true' }, initials(name));
+}
+
+/** Small "You" tag shown next to the saved player's name. */
+const youTag = () => node('span', { class: 'you-tag' }, 'You');
+/** "This is me" toggle: saves (or forgets) this player as you on this device, then calls onChange. */
+function meToggle(p, onChange) {
+  const on = isMe(p);
+  const other = !on && getMe();
+  const b = node('button', { type: 'button', class: `me-toggle${on ? ' on' : ''}`, 'aria-pressed': String(on),
+    title: on ? 'Saved as you on this device. Press to forget.' : other ? `Save as you instead of ${other.name}` : 'Save this player as you on this device' },
+  icon(...(on ? I.meOn : I.me)), on ? 'You' : 'This is me');
+  b.addEventListener('click', () => { if (isMe(p)) clearMe(); else setMe(p); onChange?.(); });
+  return b;
 }
 
 /** Run async jobs with a small concurrency limit. */
@@ -226,9 +242,24 @@ async function showSearch(q, fed) {
   const status = node('p', { id: 'pl-hint', class: 's-count', role: 'status', 'aria-live': 'polite' });
   const list = node('ul', { class: 'pl-results' });
   const tray = node('div', { class: 'pl-tray-slot' });
+  const youSlot = node('div', { class: 'pl-you-slot' });
   root.replaceChildren(node('div', { class: 'finder pl-search' },
     node('div', { class: 'finder-head' }, node('h2', { class: 'form-title' }, 'Find a player')),
-    form, node('div', { class: 's-chips' }, chip), fedEdit, status, list), tray);
+    form, node('div', { class: 's-chips' }, chip), fedEdit, youSlot, status, list), tray);
+  // The saved player ("You"), one tap from their career or the comparison.
+  let redrawList = () => {};
+  const drawYou = () => {
+    const me = getMe();
+    if (!me) { youSlot.replaceChildren(); return; }
+    const on = readPicks().some((x) => x.key === me.key);
+    const pick = node('button', { type: 'button', class: `pl-pick${on ? ' on' : ''}`, 'aria-pressed': String(on), 'aria-label': `${on ? 'Remove' : 'Add'} yourself ${on ? 'from' : 'to'} comparison` }, icon(...(on ? I.check : I.plus)));
+    pick.addEventListener('click', () => { togglePick(me); drawYou(); renderTray(tray); redrawList(); });
+    youSlot.replaceChildren(node('div', { class: `pl-row pl-you${on ? ' on' : ''}` },
+      internalLink(careerHref(me.key), { class: 'pl-main' }, avatar(me.name, 'mini-avatar'),
+        node('span', { class: 'pl-body' }, node('span', { class: 'pl-name' }, me.name, ' ', youTag()), node('span', { class: 'pl-meta' }, 'Your career'))),
+      pick));
+  };
+  drawYou();
   renderTray(tray);
   if (!q) {
     status.textContent = 'Search by surname, “Surname, First name” or FIDE ID. Tap a player for their career, + to compare two players.';
@@ -250,15 +281,16 @@ async function showSearch(q, fed) {
       list.replaceChildren(...d.players.map((p) => {
         const on = picks.some((x) => x.key === p.key);
         const pick = node('button', { type: 'button', class: `pl-pick${on ? ' on' : ''}`, 'aria-pressed': String(on), 'aria-label': `${on ? 'Remove' : 'Add'} ${p.name} ${on ? 'from' : 'to'} comparison` }, icon(...(on ? I.check : I.plus)));
-        pick.addEventListener('click', () => { togglePick(p); draw(); renderTray(tray); });
+        pick.addEventListener('click', () => { togglePick(p); draw(); drawYou(); renderTray(tray); });
         const meta = [p.federation, p.fideId ? `FIDE ${p.fideId}` : 'no FIDE ID', `${p.events} event${p.events === 1 ? '' : 's'}`, p.lastEnd ? `last ${monYear(p.lastEnd)}` : ''].filter(Boolean).join(' · ');
         return node('li', { class: `pl-row${on ? ' on' : ''}` },
           internalLink(careerHref(p.key), { class: 'pl-main' }, avatar(p.name, 'mini-avatar'),
-            node('span', { class: 'pl-body' }, node('span', { class: 'pl-name' }, p.name), node('span', { class: 'pl-meta' }, meta), p.club ? node('span', { class: 'pl-meta' }, p.club) : '')),
+            node('span', { class: 'pl-body' }, node('span', { class: 'pl-name' }, p.name, ...(isMe(p) ? [' ', youTag()] : [])), node('span', { class: 'pl-meta' }, meta), p.club ? node('span', { class: 'pl-meta' }, p.club) : '')),
           pick);
       }));
     };
     draw();
+    redrawList = draw;
   } catch (e) {
     if (e?.name === 'AbortError' || my !== run) return;
     status.textContent = e?.message || 'Search failed. Try again.'; status.className = 's-count err';
@@ -270,9 +302,12 @@ function renderTray(slot) {
   if (!picks.length) { slot.replaceChildren(); return; }
   const clear = node('button', { type: 'button', class: 'icon-btn sm', 'aria-label': 'Clear selection', title: 'Clear selection' }, icon(...I.x));
   clear.addEventListener('click', () => { writePicks([]); for (const b of root.querySelectorAll('.pl-pick.on')) b.click(); renderTray(slot); });
+  const me = getMe();
   const action = picks.length === 2
     ? internalLink(vsHref(picks[0].key, picks[1].key), { class: 'button primary pl-go' }, 'Compare')
-    : node('span', { class: 'pl-need' }, 'Pick one more');
+    : me && picks[0].key !== me.key
+      ? internalLink(vsHref(me.key, picks[0].key), { class: 'button primary pl-go' }, 'Compare with me')
+      : node('span', { class: 'pl-need' }, 'Pick one more');
   slot.replaceChildren(node('section', { class: 'pl-tray', 'aria-label': 'Players to compare' },
     node('span', { class: 'pl-faces' }, ...picks.map((p) => avatar(p.name, 'mini-avatar'))),
     node('span', { class: 'pl-tray-text' }, node('strong', {}, `${picks.length} player${picks.length === 1 ? '' : 's'} selected`), node('span', {}, picks.map((p) => shortName(p.name)).join(' · '))),
@@ -323,8 +358,10 @@ function renderCareer(P, c, st, reload) {
 
   const copy = node('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Copy link', title: 'Copy link' }, icon(...I.copy));
   copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(location.href); copy.title = 'Link copied'; } catch { /* ignore */ } });
+  const rerender = () => renderCareer(P, c, st, reload);
   const head = node('section', { class: 'card profile' },
     node('div', { class: 'p-head' }, avatar(P.name),
+      meToggle({ key: P.key, name: P.name, fideId: P.fideId, federation: P.federation }, rerender),
       node('div', { class: 'p-id' },
         node('h2', { id: 'player-name' }, lr.title ? node('abbr', { class: 'title', title: 'Title' }, lr.title) : '', lr.title ? ' ' : '', P.name),
         node('p', { class: 'note' }, [P.federation, P.fideId ? `FIDE ${P.fideId}` : 'No FIDE ID', P.club].filter(Boolean).join(' · ')))),
@@ -346,13 +383,16 @@ function renderCareer(P, c, st, reload) {
     blocks.push(bandsCard(games));
   }
   blocks.push(tournamentList(ts));
-  const pick = node('button', { type: 'button', class: 'primary' }, 'Compare with…');
+  const me = getMe();
+  const vsMe = me && !isMe({ key: P.key, name: P.name, fideId: P.fideId, federation: P.federation })
+    ? internalLink(vsHref(me.key, P.key), { class: 'button primary' }, icon(...I.swords), 'Compare with me') : '';
+  const pick = node('button', { type: 'button', class: vsMe ? 'secondary' : 'primary' }, 'Compare with…');
   pick.addEventListener('click', () => {
     const picks = readPicks().filter((x) => x.key !== P.key);
     writePicks([...picks.slice(-1), { key: P.key, name: P.name }]);
     history.pushState({}, '', searchHref()); navigate();
   });
-  blocks.push(node('div', { class: 'pl-actions' }, pick,
+  blocks.push(node('div', { class: 'pl-actions' }, vsMe, pick,
     fide ? node('a', { class: 'button secondary', href: fide, target: '_blank', rel: 'noopener noreferrer' }, icon(...I.ext), 'FIDE profile') : ''));
   if (c.truncated) blocks.push(statusLine('Chess-Results returned its maximum number of rows, so older tournaments may be missing.', 'warn'));
   root.replaceChildren(...blocks.filter(Boolean));
@@ -536,7 +576,8 @@ function renderCompare(A, B, shared, st, reload) {
     const lr = latestRating(cls === 'a' ? la : lb);
     return node('div', { class: 'vs-side' },
       node('span', { class: 'vs-avatar', 'aria-hidden': 'true' }, initials(C.player.name)),
-      node('div', { class: 'vs-name' }, lr.title ? node('abbr', { class: 'title', title: 'Title' }, lr.title) : '', lr.title ? ' ' : '', internalLink(careerHref(C.key), {}, C.player.name)),
+      node('div', { class: 'vs-name' }, lr.title ? node('abbr', { class: 'title', title: 'Title' }, lr.title) : '', lr.title ? ' ' : '', internalLink(careerHref(C.key), {}, C.player.name),
+        ...(isMe({ key: C.key, name: C.player.name, fideId: C.player.fideId, federation: C.player.federation }) ? [' ', youTag()] : [])),
       node('div', { class: 'vs-meta' }, [lr.rating ? String(lr.rating) : 'Unrated', C.player.federation].filter(Boolean).join(' · ')));
   };
   const strip = meetings.filter((g) => g.kind === 'played' || g.kind === 'forfeit').map((g) => {
@@ -643,7 +684,7 @@ function renderCompare(A, B, shared, st, reload) {
 export { playerKey };
 
 /** Pieces of the career page, reused by the tournament player page so both look the same. */
-export const careerParts = { card, avatar, bandsCard, tournamentList, sectionTitle, gateCard, icon: (k) => icon(...I[k]), pct };
+export const careerParts = { card, avatar, bandsCard, tournamentList, sectionTitle, gateCard, meToggle, youTag, icon: (k) => icon(...I[k]), pct };
 /** Put a player into the compare picks and open the player search to choose the second one. */
 export function startCompare(p) {
   const picks = readPicks().filter((x) => x.key !== p.key);

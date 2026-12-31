@@ -98,3 +98,17 @@ test('playerDetails: newest non-empty value per detail, skips per-tournament fie
   for (const l of ['Name', 'Starting rank', 'Points', 'Performance rating']) assert.equal(get(l), undefined);
   assert.deepEqual(playerDetails(null), []);
 });
+
+test('samePlayer: FIDE ID first, else name words in any order and federation', async () => {
+  const { samePlayer, nameWords } = await import('../shared/players.js');
+  assert.equal(nameWords('Maktedar, Shaurya'), nameWords('Shaurya  MAKTEDAR'));
+  const me = { key: 'name:Shaurya Maktedar@IND', name: 'Shaurya Maktedar', fideId: null, federation: 'IND' };
+  assert.equal(samePlayer(me, { name: 'Maktedar, Shaurya' }), true);
+  assert.equal(samePlayer(me, { name: 'Maktedar, Shaurya', federation: 'IND' }), true);
+  assert.equal(samePlayer(me, { name: 'Maktedar, Shaurya', federation: 'USA' }), false);
+  assert.equal(samePlayer(me, { name: 'Maktedar, Shreya' }), false);
+  const fm = { key: 'fide:547047801', name: 'Garg, Chiraksh Tarun', fideId: '547047801' };
+  assert.equal(samePlayer(fm, { name: 'Someone Else', fideId: '547047801' }), true);
+  assert.equal(samePlayer(fm, { name: 'Garg, Chiraksh Tarun', fideId: '1' }), false);
+  assert.equal(samePlayer(null, { name: 'x' }), false);
+});

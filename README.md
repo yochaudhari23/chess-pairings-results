@@ -29,6 +29,8 @@ The page finds earlier games without any new Worker endpoint. It loads both play
 - **Compare** (`?vs=<key>&vs=<key>`): career head-to-head with every game between them, side-by-side stat bars, win percentage per month and by time control, and the tournaments both played.
 Round results come from each player's page in each tournament (at most 3 requests at a time). Finished tournaments need the "Show tournament details" press described below; the screens list the hidden ones and offer the same button, and nothing is pressed until you do.
 
+**This is me:** the "This is me" button on a career or tournament player page saves that player as you in this browser (`localStorage`, nothing is sent anywhere). Then a "Me" chip in a tournament's player filter shows only your games or row, your name carries a "You" tag, the header gets a "Your career" button, and other players' pages offer "Compare with me" (also in Find a player). Press the button again to forget it.
+
 **Terms of use:** Chess-Results' terms (Impressum §3) do not allow copying tournament data and publishing it on other sites without the owner's consent. The operator of this deployment has confirmed they have that consent. Anyone else deploying this project needs their own.
 
 Note: Chess-Results' full crosstable (`art=4`) ignores the round parameter and always shows the latest state, so per-round rankings use `art=1&rd=N` instead; use "Open on Chess-Results" for the original page.
