@@ -525,7 +525,7 @@ function renderCompare() {
 
   // ---- versus header ----
   const side = (P, snr, colour, cls) => node('div', { class: `vs-side ${cls}` },
-    (() => { const a = chessAvatar(P.player.name, 'vs', 'vs-avatar'); if (colour) a.append(node('span', { class: `disc ${colour === 'white' ? 'w' : 'b'}` })); return a; })(),
+    node('span', { class: 'vs-av-wrap' }, chessAvatar(P.player.name, 'vs', 'vs-avatar'), colour ? node('span', { class: `disc ${colour === 'white' ? 'w' : 'b'}` }) : ''),
     node('div', { class: 'vs-name' }, P.player.title ? node('abbr', { class: 'title', title: 'Title' }, P.player.title) : '', P.player.title ? ' ' : '',
       playerName(P.player.name, { snr }, { rating: false })),
     node('div', { class: 'vs-meta' }, [ratingNumber(P.player.rating) ? P.player.rating : 'Unrated', P.player.federation].filter(Boolean).join(' · ')),
