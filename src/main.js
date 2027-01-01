@@ -11,7 +11,7 @@ import { SEARCH_DEFAULTS, validateSearch } from '../shared/search.js';
 import { validatePlayerQuery, winStats } from '../shared/players.js';
 import { getMe, isMe, onMeChange } from './me.js';
 import { initHome, showHome, hideHome } from './home.js';
-import { chessAvatar } from './avatars.js';
+import { chessAvatar, setAvatarPiece } from './avatars.js';
 import { timeControlInfo, averagesInfo } from '../shared/tinfo.js';
 
 const $ = (id) => document.getElementById(id);
@@ -281,7 +281,7 @@ function renderRanking(q) {
   for (const r of rows) {
     cards.append(node('li', { class: 'rank-row' },
       node('span', { class: 'rk' }, rkIdx === undefined ? '' : r[rkIdx]),
-      chessAvatar(r[data.nameCol], 'sm'),
+      chessAvatar(r[data.nameCol], 'sm', '', { rank: rkIdx === undefined ? null : r[rkIdx] }),
       node('div', { class: 'nm' }, playerName(r[data.nameCol], r.meta, { rating: false }),
         cardExtra.some((i) => r[i]) ? node('dl', { class: 'rank-extra' }, ...cardExtra.filter((i) => r[i] && !/^0?$/.test(r[i]) || false).map((i) => node('div', {}, node('dt', {}, label(i)), node('dd', {}, cell(r, i))))) : ''),
       ptsIdx === undefined ? '' : node('span', { class: 'pts' }, node('span', { class: 'sr' }, 'Points '), showPts(r[ptsIdx]))));
@@ -290,7 +290,7 @@ function renderRanking(q) {
   if (!q && rkIdx !== undefined && ptsIdx !== undefined && rows.length >= 3 && ['1', '2', '3'].every((n, i) => String(rows[i][rkIdx]).replace(/\.$/, '') === n)) {
     const step = (r, place) => node('li', { class: `step p${place}` },
       place === 1 ? icon('M3 8l4 4 5-7 5 7 4-4-2 11H5z') : '',
-      chessAvatar(r[data.nameCol], 'pod'),
+      chessAvatar(r[data.nameCol], 'pod', '', { rank: place }),
       node('span', { class: 'who' }, playerName(r[data.nameCol], r.meta, { rating: false })),
       node('span', { class: 'block' }, node('span', { class: 'place' }, node('span', { class: 'sr' }, 'Rank '), String(place)),
         node('span', { class: 'ppts' }, `${showPts(r[ptsIdx])} pts`)));
@@ -300,7 +300,7 @@ function renderRanking(q) {
     node('caption', { class: 'sr' }, `Ranking after round ${data.round}`),
     node('thead', {}, node('tr', {}, ...cols.map((i) => node('th', { scope: 'col', class: i === data.nameCol ? '' : 'n' }, label(i))))),
     node('tbody', {}, ...rows.map((r) => node('tr', {}, ...cols.map((i) => (i === data.nameCol
-      ? node('td', {}, node('span', { class: 'td-player' }, chessAvatar(r[i], 'xs'), playerName(r[i], r.meta, { rating: false })))
+      ? node('td', {}, node('span', { class: 'td-player' }, chessAvatar(r[i], 'xs', '', { rank: rkIdx === undefined ? null : r[rkIdx] }), playerName(r[i], r.meta, { rating: false })))
       : node(isRk(i) ? 'th' : 'td', isRk(i) ? { scope: 'row', class: 'n' } : { class: 'n' }, cell(r, i)))))))));
   el.list.append(cards, table);
 }
@@ -323,6 +323,7 @@ function renderPlayers(q) {
   const iRtg = col(/^(rtg|elo|rating)\.?$/i);
   const iFed = col(/^(fed|fide)\.?$/i);
   const iPts = col(/^pts\.?$/i);
+  const iRk = col(/^rk\.?$/i);
   const all = data.rows.map((r, i) => ({ r, meta: data.meta?.[i] ?? null }))
     .sort((x, y) => norm(x.r[data.nameCol] || '').localeCompare(norm(y.r[data.nameCol] || '')));
   const list = q ? all.filter((x) => norm(x.r[data.nameCol]).includes(q)) : all;
@@ -333,7 +334,7 @@ function renderPlayers(q) {
     const rtg = iRtg >= 0 && !/^0?$/.test(r[iRtg] || '') ? r[iRtg] : 'Unrated';
     const bits = [rtg, iFed >= 0 ? r[iFed] : '', iPts >= 0 && r[iPts] ? `${r[iPts]} ${r[iPts] === '1' ? 'pt' : 'pts'}` : ''].filter(Boolean).join(' · ');
     return node('li', { class: 'player-row' },
-      chessAvatar(r[data.nameCol], 'md'),
+      chessAvatar(r[data.nameCol], 'md', '', { rank: iRk >= 0 ? r[iRk] : null }),
       node('div', { class: 'nm' }, playerName(r[data.nameCol], meta ? { ...meta, rating: '' } : meta, { rating: false }), node('div', { class: 'note' }, bits)));
   })));
 }
@@ -373,7 +374,7 @@ function renderPlayer() {
       : [g.kind === 'bye' ? 'B' : '–', PLAYER_KIND[g.kind] ?? 'Result', 'f-o']);
 
   const profile = node('section', { class: 'card profile', 'aria-labelledby': 'player-name' },
-    node('div', { class: 'p-head' }, C.avatar(player.name),
+    node('div', { class: 'p-head' }, chessAvatar(player.name, 'lg', 'avatar', { rank: player.rank }),
       C.meToggle({ key, name: player.name, fideId: player.fideId, federation: player.federation }),
       node('div', { class: 'p-id' },
         node('h2', { id: 'player-name' }, player.title ? node('abbr', { class: 'title', title: 'Title' }, player.title) : '', player.title ? ' ' : '', player.name),
@@ -525,7 +526,7 @@ function renderCompare() {
 
   // ---- versus header ----
   const side = (P, snr, colour, cls) => node('div', { class: `vs-side ${cls}` },
-    node('span', { class: 'vs-av-wrap' }, chessAvatar(P.player.name, 'vs', 'vs-avatar'), colour ? node('span', { class: `disc ${colour === 'white' ? 'w' : 'b'}` }) : ''),
+    node('span', { class: 'vs-av-wrap' }, chessAvatar(P.player.name, 'vs', 'vs-avatar', { piece: 'king' }), colour ? node('span', { class: `disc ${colour === 'white' ? 'w' : 'b'}` }) : ''),
     node('div', { class: 'vs-name' }, P.player.title ? node('abbr', { class: 'title', title: 'Title' }, P.player.title) : '', P.player.title ? ' ' : '',
       playerName(P.player.name, { snr }, { rating: false })),
     node('div', { class: 'vs-meta' }, [ratingNumber(P.player.rating) ? P.player.rating : 'Unrated', P.player.federation].filter(Boolean).join(' · ')),
@@ -669,6 +670,12 @@ function updateHeadToHead() {
     c.className = lead ? 'lead' : '';
     c.replaceChildren(text, lead ? node('span', { class: 'sr' }, ' (higher)') : '');
   };
+  // Avatars: the head-to-head leader is the king, the other the queen. Level (or no games): the better
+  // placed player in this tournament is the king; still level, both are kings.
+  const [ka, kb] = s.played && (la || lb) ? [la, lb]
+    : Number(A.player.rank) && Number(B.player.rank) && Number(A.player.rank) !== Number(B.player.rank) ? [Number(A.player.rank) < Number(B.player.rank), Number(B.player.rank) < Number(A.player.rank)] : [true, true];
+  const avs = document.querySelectorAll('.vs-side .vs-avatar');
+  if (avs.length === 2) { setAvatarPiece(avs[0], ka ? 'king' : 'queen'); setAvatarPiece(avs[1], kb ? 'king' : 'queen'); }
   setCell('h2h-a', s.played ? formatScore(s.aScore) : '—', la);
   setCell('h2h-b', s.played ? formatScore(s.bScore) : '—', lb);
   if (live) {

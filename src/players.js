@@ -360,7 +360,7 @@ function renderCareer(P, c, st, reload) {
   copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(location.href); copy.title = 'Link copied'; } catch { /* ignore */ } });
   const rerender = () => renderCareer(P, c, st, reload);
   const head = node('section', { class: 'card profile' },
-    node('div', { class: 'p-head' }, avatar(P.name),
+    node('div', { class: 'p-head' }, chessAvatar(P.name, 'lg', 'avatar', { rank: sum.best }),
       meToggle({ key: P.key, name: P.name, fideId: P.fideId, federation: P.federation }, rerender),
       node('div', { class: 'p-id' },
         node('h2', { id: 'player-name' }, lr.title ? node('abbr', { class: 'title', title: 'Title' }, lr.title) : '', lr.title ? ' ' : '', P.name),
@@ -572,10 +572,15 @@ function renderCompare(A, B, shared, st, reload) {
   meetings.sort((x, y) => String(x.t.endDate ?? '').localeCompare(String(y.t.endDate ?? '')) || x.round - y.round);
   const h = headToHead(meetings);
 
+  // Avatars: the head-to-head leader is the king, the other the queen. Level (or never met): the higher
+  // rated player is the king; still level, both are kings.
+  const rtA = latestRating(la).rating, rtB = latestRating(lb).rating;
+  const kingA = h.aScore !== h.bScore ? h.aScore > h.bScore : rtA && rtB && rtA !== rtB ? rtA > rtB : true;
+  const kingB = h.aScore !== h.bScore ? h.bScore > h.aScore : rtA && rtB && rtA !== rtB ? rtB > rtA : true;
   const side = (C, cls) => {
     const lr = latestRating(cls === 'a' ? la : lb);
     return node('div', { class: 'vs-side' },
-      chessAvatar(C.player.name, 'vs', 'vs-avatar'),
+      chessAvatar(C.player.name, 'vs', 'vs-avatar', { piece: (cls === 'a' ? kingA : kingB) ? 'king' : 'queen' }),
       node('div', { class: 'vs-name' }, lr.title ? node('abbr', { class: 'title', title: 'Title' }, lr.title) : '', lr.title ? ' ' : '', internalLink(careerHref(C.key), {}, C.player.name),
         ...(isMe({ key: C.key, name: C.player.name, fideId: C.player.fideId, federation: C.player.federation }) ? [' ', youTag()] : [])),
       node('div', { class: 'vs-meta' }, [lr.rating ? String(lr.rating) : 'Unrated', C.player.federation].filter(Boolean).join(' · ')));
