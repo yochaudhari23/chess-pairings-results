@@ -5,6 +5,7 @@
 // tournaments hide those pages behind "Show tournament details", which loads only after the person presses it here.
 import { node, icon, applyWidths } from './dom.js';
 import { fetchData, searchPlayers, fetchCareer, markDetailsShown, ApiError } from './api.js';
+import { chessAvatar } from './avatars.js';
 import {
   validatePlayerQuery, parsePlayerKey, playerKey, careerSummary, rankNumber, finishPercent, ordinal, winStats,
   lastTwelveMonths, winByMonth, winByTimeControl, latestRating, playerDetails,
@@ -126,14 +127,8 @@ function statusLine(text, tone = '') {
   return node('p', { class: `status ${tone}`.trim(), role: 'status' }, text);
 }
 function avatar(name, cls = 'avatar') {
-  // Profile avatars carry the Hall of Heroes monogram (light and dark artwork swap with the theme); small list avatars keep initials.
-  if (cls === 'avatar') {
-    const src = (t) => `${import.meta.env.BASE_URL}icons/hoh-${t}.png`;
-    return node('span', { class: 'avatar hoh', 'aria-hidden': 'true' },
-      node('img', { class: 'logo-l', src: src('light'), alt: '', width: '347', height: '96' }),
-      node('img', { class: 'logo-d', src: src('dark'), alt: '', width: '347', height: '96' }));
-  }
-  return node('span', { class: cls, 'aria-hidden': 'true' }, initials(name));
+  // Chess avatars: a piece and colour picked from the player's name (same on every page).
+  return chessAvatar(name, cls === 'avatar' ? 'lg' : 'md', cls);
 }
 
 /** Small "You" tag shown next to the saved player's name. */
@@ -576,7 +571,7 @@ function renderCompare(A, B, shared, st, reload) {
   const side = (C, cls) => {
     const lr = latestRating(cls === 'a' ? la : lb);
     return node('div', { class: 'vs-side' },
-      node('span', { class: 'vs-avatar', 'aria-hidden': 'true' }, initials(C.player.name)),
+      chessAvatar(C.player.name, 'vs', 'vs-avatar'),
       node('div', { class: 'vs-name' }, lr.title ? node('abbr', { class: 'title', title: 'Title' }, lr.title) : '', lr.title ? ' ' : '', internalLink(careerHref(C.key), {}, C.player.name),
         ...(isMe({ key: C.key, name: C.player.name, fideId: C.player.fideId, federation: C.player.federation }) ? [' ', youTag()] : [])),
       node('div', { class: 'vs-meta' }, [lr.rating ? String(lr.rating) : 'Unrated', C.player.federation].filter(Boolean).join(' · ')));

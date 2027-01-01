@@ -48,23 +48,24 @@ const browseBtn = (label = 'Browse all tournaments') => {
 // ---------- not saved yet: find yourself ----------
 function showWelcome() {
   const my = run;
-  const input = node('input', { id: 'home-q', type: 'search', autocomplete: 'off', spellcheck: 'false', maxlength: '60', placeholder: 'Your surname or FIDE ID', 'aria-describedby': 'home-hint' });
+  const input = node('input', { id: 'home-q', type: 'search', autocomplete: 'off', spellcheck: 'false', maxlength: '60', placeholder: 'First name and surname', 'aria-describedby': 'home-hint' });
   input.value = lastQuery.q;
   const fed = node('input', { id: 'home-fed', type: 'text', maxlength: '3', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'any', 'aria-label': 'Federation, 3-letter code' });
   fed.value = lastQuery.fed;
   const form = node('form', { class: 'home-form', role: 'search' },
     node('div', { class: 'finder-row' },
-      node('label', { class: 'filter-box search-box', for: 'home-q' }, icon(...P.search), node('span', { class: 'sr' }, 'Your name or FIDE ID'), input),
+      node('label', { class: 'filter-box search-box', for: 'home-q' }, icon(...P.search), node('span', { class: 'sr' }, 'Your full name'), input),
       node('button', { type: 'submit', class: 'primary' }, 'Search')),
     node('label', { class: 'home-fed' }, 'Federation', fed));
   const status = node('p', { id: 'home-hint', class: 's-count', role: 'status', 'aria-live': 'polite' },
-    'Search your name, then tap “This is me”. It is saved on this device only.');
+    'Type your full name as on Chess-Results (either order works, or a FIDE ID), then tap “This is me”. It is saved on this device only.');
   const list = node('ul', { class: 'pl-results home-results' });
   root.replaceChildren(
     node('section', { class: 'home-hero' },
       node('span', { class: 'home-badge', 'aria-hidden': 'true' }, icon(...P.me)),
       node('h2', { class: 'home-title' }, 'Welcome to the Hall'),
-      node('p', { class: 'home-lead' }, 'Find yourself once and your home page shows your tournaments, live rounds and results.'),
+      node('p', { class: 'home-lead' }, 'What is your name? Find yourself once and your home page shows your tournaments, live rounds and results.'),
+      node('label', { class: 'home-label', for: 'home-q' }, 'Your name'),
       form, status, list),
     node('div', { class: 'home-foot' }, browseBtn('Just browse tournaments')));
   const search = async () => {
