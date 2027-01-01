@@ -10,6 +10,7 @@ import { initPlayers, showPlayers, hidePlayers, isPlayersUrl, searchHref, career
 import { SEARCH_DEFAULTS, validateSearch } from '../shared/search.js';
 import { validatePlayerQuery, winStats } from '../shared/players.js';
 import { getMe, isMe, onMeChange } from './me.js';
+import { initHome, showHome, hideHome } from './home.js';
 import { timeControlInfo, averagesInfo } from '../shared/tinfo.js';
 
 const $ = (id) => document.getElementById(id);
@@ -28,16 +29,22 @@ const el = {
 let formOpen = false;
 $('finder-close').addEventListener('click', () => { formOpen = false; syncForm(); el.change.focus(); });
 let playersMode = false;
+const homeEl = $('home');
+// With no tournament open, home shows your tournaments (or asks who you are); the finder opens only on request.
 function syncForm() {
   if (playersMode) {
     $('page-tabs').hidden = true; el.form.hidden = true; el.change.hidden = false; $('finder-close').hidden = true;
+    if (!homeEl.hidden) hideHome();
     return;
   }
   const loaded = !el.view.hidden;
+  const home = !loaded && !formOpen;
   $('page-tabs').hidden = !loaded;
-  el.form.hidden = loaded && !formOpen;
-  el.change.hidden = !loaded || formOpen;
-  $('finder-close').hidden = !loaded;
+  el.form.hidden = !formOpen;
+  el.change.hidden = formOpen;
+  $('finder-close').hidden = false;
+  if (home && homeEl.hidden) showHome();
+  else if (!home && !homeEl.hidden) hideHome();
   // The finder lists nearby tournaments as soon as it is shown (once per visit).
   if (!el.form.hidden) queueMicrotask(autoSearch);
 }
@@ -58,7 +65,7 @@ nameMore.addEventListener('click', () => {
   nameMore.textContent = open ? 'Show less' : 'Show full name';
 });
 function openFinder() {
-  if (playersMode) { history.pushState({}, '', location.pathname); route('none'); return; }
+  if (playersMode) { history.pushState({}, '', location.pathname); route('none'); }
   formOpen = true; syncForm(); el.form.scrollIntoView({ block: 'start' }); el.input.focus(); el.input.select(); }
 el.change.addEventListener('click', openFinder);
 
@@ -1186,6 +1193,7 @@ function route(urlMode) {
   if (!id) {
     el.view.hidden = true; el.list.replaceChildren(); setStatus('');
     el.input.value = rawTournament;
+    formOpen = true; syncForm();
     showTournamentError('Invalid tournament. Use an ID like tnr1550738 or a chess-results.com link.');
     return;
   }
@@ -1460,7 +1468,7 @@ el.myCareer.addEventListener('click', (ev) => {
   history.pushState({}, '', el.myCareer.href); route('none'); window.scrollTo({ top: 0 });
 });
 // The player screens redraw themselves when their toggle is pressed; tournament pages redraw here (also for changes made in another tab).
-onMeChange(() => { syncMyCareer(); if (!playersMode) renderBoards(); });
+onMeChange(() => { syncMyCareer(); if (!playersMode) renderBoards(); if (!homeEl.hidden) { showHome(); window.scrollTo({ top: 0 }); } });
 syncMyCareer();
 el.clearFilter.addEventListener('click', () => {
   el.filter.value = '';
@@ -1480,6 +1488,13 @@ el.copy.addEventListener('click', async () => {
   }
 });
 initPlayers({ root: $('pl-view'), navigate: () => route('none') });
+initHome({ root: homeEl, openFinder });
+homeEl.addEventListener('click', (ev) => {
+  const a = ev.target.closest('a[data-pl]');
+  if (!a || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+  ev.preventDefault();
+  history.pushState({}, '', a.href); route('none'); window.scrollTo({ top: 0 });
+});
 $('find-player').addEventListener('click', () => { history.pushState({}, '', searchHref()); route('none'); window.scrollTo({ top: 0 }); });
 window.addEventListener('popstate', () => route('none'));
 route('replace');

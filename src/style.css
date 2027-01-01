@@ -777,3 +777,75 @@ a.pl-rank:hover { box-shadow: inset 0 0 0 1px var(--accent); }
 .info-page .g-sub { margin: 1rem 0 .5rem; font-size: .6875rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-foreground); }
 .glance .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 379.98px) { .glance .stat { padding-inline: .125rem; } .glance .stat .v { font-size: 1.25rem; } .glance .stat .l { font-size: .625rem; } }
+
+/* ---------- Backdrop: brass and slate glows over a chessboard floor in perspective ----------
+   Two fixed layers behind everything; cards stay solid so text contrast is unchanged. */
+:root { --glow-a: rgb(242 185 53 / .34); --glow-b: rgb(90 120 160 / .22); --sq: rgb(30 31 33 / .09); --dots: rgb(30 31 33 / .07); }
+:root[data-theme="dark"] { --glow-a: rgb(242 185 53 / .16); --glow-b: rgb(70 110 170 / .20); --sq: rgb(236 232 225 / .07); --dots: rgb(236 232 225 / .05); }
+body { isolation: isolate; }
+body::before, body::after { content: ""; position: fixed; pointer-events: none; z-index: -1; }
+body::before {
+  inset: 0;
+  background:
+    radial-gradient(38rem 26rem at 88% -6%, var(--glow-a), transparent 70%),
+    radial-gradient(34rem 30rem at -8% 38%, var(--glow-b), transparent 70%),
+    radial-gradient(28rem 20rem at 70% 105%, var(--glow-a), transparent 70%),
+    radial-gradient(circle at 1px 1px, var(--dots) 1px, transparent 1.5px) 0 0 / 22px 22px;
+}
+body::after {
+  left: -50%; right: -50%; bottom: -8vh; height: 58vh;
+  background: conic-gradient(var(--sq) 25%, transparent 0 50%, var(--sq) 0 75%, transparent 0) 0 0 / 88px 88px;
+  transform: perspective(520px) rotateX(58deg); transform-origin: 50% 100%;
+  -webkit-mask-image: linear-gradient(to top, #000 0%, rgb(0 0 0 / .55) 45%, transparent 92%);
+          mask-image: linear-gradient(to top, #000 0%, rgb(0 0 0 / .55) 45%, transparent 92%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  body::after { animation: floor-drift 40s linear infinite; }
+  @keyframes floor-drift { to { background-position: 0 176px; } }
+}
+
+
+
+/* ---------- Home ---------- */
+.home { display: grid; gap: .875rem; margin-top: .25rem; }
+.home-hero {
+  position: relative; overflow: clip; padding: 1.25rem 1rem 1rem; border-radius: var(--r-xl);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  background:
+    radial-gradient(22rem 12rem at 100% 0%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 70%),
+    linear-gradient(160deg, var(--card), color-mix(in srgb, var(--card) 86%, var(--accent)));
+  box-shadow: var(--shadow), 0 10px 30px -18px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.home-hero::after { /* a corner of chessboard */
+  content: ""; position: absolute; right: -1px; top: -1px; width: 7.5rem; height: 7.5rem; pointer-events: none;
+  background: conic-gradient(color-mix(in srgb, var(--accent) 35%, transparent) 25%, transparent 0 50%, color-mix(in srgb, var(--accent) 35%, transparent) 0 75%, transparent 0) 0 0 / 1.25rem 1.25rem;
+  -webkit-mask-image: radial-gradient(circle at 100% 0, #000, transparent 72%); mask-image: radial-gradient(circle at 100% 0, #000, transparent 72%);
+  opacity: .8;
+}
+.home-hero > * { position: relative; z-index: 1; }
+.home-badge { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: var(--accent); color: var(--accent-foreground); margin-bottom: .5rem; }
+.home-badge .ic { width: 22px; height: 22px; }
+.home-title { margin: 0; font-family: var(--font-num); font-size: 1.75rem; line-height: 1.1; letter-spacing: .01em; }
+.home-lead { margin: .375rem 0 .875rem; color: var(--muted-foreground); font-size: .9375rem; max-width: 34rem; }
+.home-form { display: grid; gap: .5rem; }
+.home-fed { display: inline-flex; align-items: center; gap: .5rem; font-size: .8125rem; color: var(--muted-foreground); font-weight: 600; }
+.home-fed input { width: 4.5rem; height: 2.25rem; min-height: 2.25rem; text-transform: uppercase; }
+.home-results { margin-top: .25rem; }
+.home-pick { flex: none; align-self: center; }
+.home-me { display: flex; align-items: center; gap: .875rem; }
+.home-me .avatar { flex: none; }
+.home-me-body { min-width: 0; }
+.home-kicker { margin: 0; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text); }
+.home-links { margin: .25rem 0 0; font-size: .875rem; }
+.link-btn { min-height: 0; padding: 0; border: 0; background: none; color: var(--link); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.home-body { display: grid; gap: .875rem; }
+.home-card { padding: .875rem; }
+.home-card .pl-tsec { margin: 0; }
+
+.home-card:has(.home-live) { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.live-dot { color: var(--accent-text); }
+.home-foot { display: flex; justify-content: center; padding-bottom: 1rem; }
+.home-browse { gap: .5rem; }
+.home-results .pl-name, .home-results .pl-meta { white-space: normal; overflow: visible; text-overflow: clip; display: block; -webkit-line-clamp: unset; }
+.home-results .home-pick { padding-inline: .625rem; }
+@media (max-width: 379px) { .home-card { padding: .625rem; } .home-hero { padding-inline: .875rem; } }
