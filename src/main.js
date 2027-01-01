@@ -10,6 +10,7 @@ import { initPlayers, showPlayers, hidePlayers, isPlayersUrl, searchHref, career
 import { SEARCH_DEFAULTS, validateSearch } from '../shared/search.js';
 import { validatePlayerQuery, winStats } from '../shared/players.js';
 import { getMe, isMe, onMeChange } from './me.js';
+import { timeControlInfo, averagesInfo } from '../shared/tinfo.js';
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -83,6 +84,7 @@ let seq = 0;
 let controller = null;
 // The player's other tournaments load separately, after the profile itself is shown.
 let pt = null; // { key, status: 'loading' | 'ok' | 'error', data, message, expanded }
+let ts = null; // Info page: { id, status: 'loading' | 'ok' | 'error', data, message } from /api/tournament-stats
 // Head-to-head: earlier games are looked for in shared tournaments, a few at a time.
 let ch = null; // { key, status: 'loading' | 'ok' | 'error', ctrl, la, lb, shared, results: Map, running, message }
 const CH_BATCH = 10;
@@ -827,25 +829,147 @@ function linkified(str) {
 }
 const extLink = (l) => node('a', { href: l.href, target: '_blank', rel: 'noopener noreferrer' }, l.text, node('span', { class: 'sr' }, ' (opens in a new tab)'));
 
+/** Schedule and statistics for the Info page (two more Chess-Results pages, fetched after the details). */
+async function loadTournamentStats(id) {
+  if (ts?.id === id && ts.status !== 'error') return;
+  ts = { id, status: 'loading' };
+  try {
+    const d = await fetchData('tournament-stats', id, 1);
+    if (ts?.id !== id) return;
+    ts = { id, status: 'ok', data: d };
+  } catch (e) {
+    if (ts?.id !== id) return;
+    ts = { id, status: 'error', message: e?.message || 'Please try again later.' };
+  }
+  if (current.tournament === id && current.view === 'details' && !current.player && !current.compare) renderBoards();
+}
+
+const pctOf = (n, t) => (t ? Math.round((n / t) * 100) : 0);
+const todayIso = () => new Date().toLocaleDateString('en-CA');
+const dayLabel = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+
 function renderDetails() {
   const { info, announcement, linkGroups } = data;
-  setStatus('Tournament details, as published on Chess-Results.');
+  const C = careerParts;
+  setStatus('');
+  const st = ts?.id === current.tournament ? ts : null;
+  const stats = st?.status === 'ok' ? st.data.statistics : null;
+  const sched = st?.status === 'ok' ? st.data.schedule : null;
+  const wait = !st || st.status === 'loading';
+  const titled = (t, id) => { const h = C.sectionTitle(t); h.id = id; return h; };
   const kids = [];
   if (announcement) {
     kids.push(node('section', { class: 'card details-card', 'aria-labelledby': 'd-ann' },
       node('h3', { id: 'd-ann' }, 'Announcement'), node('p', { class: 'announce' }, ...linkified(announcement))));
   }
-  kids.push(node('section', { class: 'card profile', 'aria-labelledby': 'd-info' },
-    node('h3', { id: 'd-info' }, 'Tournament information'),
-    node('dl', { class: 'facts' }, ...info.flatMap((x) => [node('dt', {}, x.label),
-      node('dd', {}, ...(x.links.length ? x.links.flatMap((l, i) => [i ? ', ' : '', extLink(l)]) : [x.value]))]))));
-  for (const g of linkGroups) {
-    kids.push(node('section', { class: 'card links', 'aria-labelledby': `d-${g.label.replace(/\W+/g, '')}` },
-      node('h3', { id: `d-${g.label.replace(/\W+/g, '')}` }, g.label),
-      node('ul', {}, ...g.items.map((l) => node('li', {}, extLink(l)))),
-      /download/i.test(g.label) ? node('p', { class: 'note' }, 'Files are uploaded by the organiser and open from Chess-Results in a new tab.') : ''));
+
+  // ---- at a glance: time control + key numbers ----
+  const tc = timeControlInfo(info);
+  const av = averagesInfo(info);
+  const rounds = data.tournament.totalRounds ?? (data.rounds.length || null);
+  const type = info.find((x) => /^tournament type$/i.test(x.label))?.value;
+  const tile = (label, value, hot) => node('div', { class: `stat${hot ? ' hot' : ''}` }, node('span', { class: `v${/\d/.test(value) ? '' : ' txt'}` }, value), node('span', { class: 'l' }, label));
+  const perPlayer = tc?.short ? tc.base + tc.inc : null; // minutes on one clock for a 60-move game
+  kids.push(node('section', { class: 'card cmp-block glance', 'aria-labelledby': 'd-glance' },
+    titled('At a glance', 'd-glance'),
+    tc ? node('div', { class: 'tc-hero' },
+      node('div', { class: 'tc-main' },
+        node('span', { class: 'tc-big' }, tc.short ?? tc.text),
+        tc.short ? node('span', { class: 'tc-unit' }, 'min + sec increment') : ''),
+      tc.category ? node('span', { class: `tc-cat tc-${tc.category.toLowerCase()}` }, tc.category) : '',
+      node('p', { class: 'note tc-text' }, tc.short ? tc.text : '', perPlayer ? `${tc.short ? ' · ' : ''}about ${perPlayer} min per player for a 60-move game` : '')) : '',
+    node('div', { class: 'stats' },
+      tile('Players', stats?.players ? String(stats.players) : wait ? '…' : '–', true),
+      tile('Avg rating', av.avgRating ? String(av.avgRating) : '–'),
+      tile('Avg age', av.avgAge ? String(av.avgAge) : '–'),
+      tile('Rounds', rounds ? String(rounds) : '–')),
+    type ? node('p', { class: 'note pl-sub' }, type) : ''));
+
+  // ---- playing schedule ----
+  const published = new Set(data.rounds);
+  let schedBody;
+  if (wait) schedBody = [node('p', { class: 'note' }, 'Loading the playing schedule…')];
+  else if (st.status === 'error') schedBody = [node('p', { class: 'note' }, `Couldn’t load the playing schedule. ${st.message}`)];
+  else if (!sched?.length) schedBody = [node('p', { class: 'note' }, 'This tournament has no playing schedule on Chess-Results.')];
+  else {
+    const known = sched.some((r) => r.date || r.dateText || r.time);
+    const today = todayIso();
+    const next = sched.find((r) => !published.has(r.round));
+    schedBody = [
+      known ? '' : node('p', { class: 'note sched-note' }, 'Round dates and times haven’t been published on Chess-Results yet.'),
+      node('div', { class: 'hm-wrap' }, node('table', { class: 'sched-table' },
+        node('caption', { class: 'sr' }, 'Playing schedule'),
+        node('thead', {}, node('tr', {}, ...['Round', 'Date', 'Time', 'Pairings'].map((h) => node('th', { scope: 'col' }, h)))),
+        node('tbody', {}, ...sched.map((r) => {
+          const out = published.has(r.round);
+          const isToday = r.date === today;
+          return node('tr', { class: `${out ? 'done' : ''}${r === next ? ' next' : ''}`.trim() },
+            node('th', { scope: 'row' }, node('span', { class: 'sched-rd' }, String(r.round))),
+            node('td', {}, r.date ? dayLabel(r.date) : r.dateText ?? node('span', { class: 'muted' }, 'TBA'), ...(isToday ? [' ', node('span', { class: 'sched-today' }, 'Today')] : [])),
+            node('td', {}, r.time ?? node('span', { class: 'muted' }, '—')),
+            node('td', {}, out
+              ? node('a', { class: 'sched-link', href: urlFor(current.tournament, r.round, 'pairings', filterValue()).href, 'data-internal': '' }, 'View', node('span', { class: 'sr' }, ` round ${r.round} pairings`))
+              : node('span', { class: 'muted' }, r === next ? 'Next' : 'Not yet')));
+        })))),
+    ];
   }
-  el.list.append(...kids);
+  kids.push(node('section', { class: 'card cmp-block', 'aria-labelledby': 'd-sched' }, titled('Playing schedule', 'd-sched'), ...schedBody));
+
+  // ---- statistics ----
+  if (stats && (stats.games?.total?.total || stats.titles?.length || (stats.federations?.length ?? 0) > 1)) {
+    const parts = [];
+    const g = stats.games;
+    const T = g?.total;
+    if (T?.total) {
+      const seg = [['white', 'White wins', T.white], ['draws', 'Draws', T.draws], ['black', 'Black wins', T.black], ['forfeits', 'Forfeits', T.forfeits ?? 0]];
+      parts.push(node('div', { class: 'rs-bar', role: 'img', 'aria-label': seg.map(([, l, n]) => `${l} ${n} (${pctOf(n, T.total)}%)`).join(', ') },
+        ...seg.filter(([, , n]) => n).map(([k, , n]) => node('i', { class: `rs-${k}`, 'data-w': String(pctOf(n, T.total)) }))));
+      parts.push(node('ul', { class: 'rs-legend' }, ...seg.map(([k, l, n]) => node('li', {},
+        node('span', { class: `rs-dot rs-${k}`, 'aria-hidden': 'true' }), node('span', { class: 'rs-l' }, l),
+        node('strong', {}, String(n)), node('span', { class: 'rs-p' }, `${pctOf(n, T.total)}%`)))));
+      parts.push(node('p', { class: 'note' }, `${T.total} games in ${g.rounds.length} round${g.rounds.length === 1 ? '' : 's'}${T.forfeits ? '; forfeits include unplayed games' : ''}.`));
+      parts.push(node('div', { class: 'hm-wrap' }, node('table', { class: 'rs-table' },
+        node('caption', { class: 'sr' }, 'Results per round'),
+        node('thead', {}, node('tr', {}, node('th', { scope: 'col' }, 'Rd'), node('th', { scope: 'col', class: 'rs-col-bar' }, node('span', { class: 'sr' }, 'Split')),
+          ...[['W', 'White wins'], ['D', 'Draws'], ['B', 'Black wins'], ['F', 'Forfeits']].map(([s, l]) => node('th', { scope: 'col', title: l }, node('abbr', { title: l }, s))))),
+        node('tbody', {}, ...g.rounds.map((r) => node('tr', {},
+          node('th', { scope: 'row' }, String(r.round)),
+          node('td', { class: 'rs-col-bar' }, node('span', { class: 'rs-bar sm', 'aria-hidden': 'true' },
+            ...[['white', r.white], ['draws', r.draws], ['black', r.black], ['forfeits', r.forfeits ?? 0]].filter(([, n]) => n).map(([k, n]) => node('i', { class: `rs-${k}`, 'data-w': String(pctOf(n, r.total)) })))),
+          node('td', {}, String(r.white)), node('td', {}, String(r.draws)), node('td', {}, String(r.black)), node('td', {}, String(r.forfeits ?? 0))))))));
+    }
+    if (stats.titles?.length) {
+      parts.push(node('h4', { class: 'g-sub' }, 'Titled players'),
+        node('ul', { class: 'title-chips' }, ...stats.titles.map((t) => node('li', {}, node('abbr', { class: 'title', title: 'Title' }, t.title), ` × ${t.count}`))));
+    }
+    const feds = stats.federations ?? [];
+    if (feds.length > 1) {
+      const max = Math.max(...feds.map((f) => f.count));
+      parts.push(node('h4', { class: 'g-sub' }, 'Federations'),
+        node('ul', { class: 'fed-list' }, ...feds.slice(0, 12).map((f) => node('li', {},
+          node('span', { class: 'fed-n' }, f.name || f.code || '—'),
+          node('span', { class: 'fed-bar', 'aria-hidden': 'true' }, node('i', { 'data-w': String(pctOf(f.count, max)) })),
+          node('strong', {}, String(f.count))))));
+    } else if (feds.length === 1 && stats.players) {
+      parts.push(node('p', { class: 'note' }, `All ${stats.players} players are from ${feds[0].name || feds[0].code}.`));
+    }
+    kids.push(node('section', { class: 'card cmp-block', 'aria-labelledby': 'd-stats' }, titled('Statistics', 'd-stats'), ...parts));
+  }
+
+  // ---- the rest of the organiser's information (time control and averages are shown above) ----
+  const rest = info.filter((x) => !/^time control|rating.?(ø|Ø|avg)|average age/i.test(x.label));
+  kids.push(node('section', { class: 'card cmp-block', 'aria-labelledby': 'd-info' },
+    titled('Tournament information', 'd-info'),
+    node('dl', { class: 'facts' }, ...rest.flatMap((x) => [node('dt', {}, x.label),
+      node('dd', {}, ...(x.links.length ? x.links.flatMap((l, i) => [i ? ', ' : '', extLink(l)]) : [x.value]))]))));
+  for (const gr of linkGroups) {
+    kids.push(node('section', { class: 'card links', 'aria-labelledby': `d-${gr.label.replace(/\W+/g, '')}` },
+      node('h3', { id: `d-${gr.label.replace(/\W+/g, '')}` }, gr.label),
+      node('ul', {}, ...gr.items.map((l) => node('li', {}, extLink(l)))),
+      /download/i.test(gr.label) ? node('p', { class: 'note' }, 'Files are uploaded by the organiser and open from Chess-Results in a new tab.') : ''));
+  }
+  el.list.append(node('div', { class: 'pl-page info-page' }, ...kids));
+  applyWidths(el.list);
 }
 
 /** The saved player's name as written in the loaded tournament data, or null when they are not in it. */
@@ -1000,6 +1124,7 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
     setHero(d, view, round);
     el.filterWrap.hidden = view === 'details';
     renderBoards();
+    if (view === 'details') loadTournamentStats(id);
     showUpdated(d.retrievedAt);
   } catch (e) {
     if (e?.name === 'AbortError' || mine !== seq) return;
@@ -1317,7 +1442,7 @@ const step = (d) => {
 };
 el.prev.addEventListener('click', () => step(-1));
 el.next.addEventListener('click', () => step(1));
-el.refresh.addEventListener('click', () => current.tournament && load(current.tournament, current.round, current.view, { url: 'none', player: current.player, compare: current.compare }));
+el.refresh.addEventListener('click', () => current.tournament && (ts = null, true) && load(current.tournament, current.round, current.view, { url: 'none', player: current.player, compare: current.compare }));
 el.filter.addEventListener('input', () => {
   renderBoards();
   if (current.tournament) setUrl(current.tournament, current.round, current.view, 'replace');

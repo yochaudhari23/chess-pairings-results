@@ -636,3 +636,92 @@ export function parseTournamentSearch(html) {
   }
   return { found, rows };
 }
+
+// ---------- playing schedule (art=14) and statistics (art=13) ----------
+/** Every `<h2>` section followed by a table: [{ heading, rows: string[][] }] (cell text, header row first). */
+function headedTables(html) {
+  const out = [];
+  for (const m of html.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>\s*<table\b[^>]*>([\s\S]*?)<\/table>/gi)) {
+    const rows = [...m[2].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((r) => cellsOf(r[1])).filter((r) => r.some(Boolean));
+    out.push({ heading: text(m[1]), rows });
+  }
+  return out;
+}
+/** Column lookup by header label, so extra or reordered columns do not break parsing. */
+const colOf = (header, re) => header.findIndex((h) => re.test(h.trim()));
+const num = (v) => (/^\d+$/.test(String(v ?? '').trim()) ? Number(v) : null);
+
+/** A schedule date cell as ISO yyyy-mm-dd when it holds a date ("2027/01/10", "Sat 10.01.2027"…), else null. */
+export function scheduleDate(cell) {
+  const s = String(cell ?? '');
+  let m = s.match(/(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})/);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = s.match(/(\d{1,2})[./](\d{1,2})[./](\d{4})/);
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  return null;
+}
+
+/**
+ * Playing schedule: [{ round, date (ISO or null), dateText, time }]. "unknown" dates become null;
+ * other text the organiser typed is kept in dateText.
+ */
+export function parseSchedulePage(html) {
+  const name = extractName(html);
+  const sec = headedTables(html).find((t) => t.rows.length && colOf(t.rows[0], /^(round|rd\.?)$/i) >= 0 && colOf(t.rows[0], /^date$/i) >= 0);
+  if (!sec) return { tournament: { name: name ?? '' }, schedule: null };
+  const [head, ...body] = sec.rows;
+  const iR = colOf(head, /^(round|rd\.?)$/i);
+  const iD = colOf(head, /^date$/i);
+  const iT = colOf(head, /^time$/i);
+  const schedule = body.map((r) => {
+    const dateText = (r[iD] ?? '').trim();
+    const known = dateText && !/^(unknown|-|–|\?)$/i.test(dateText);
+    return { round: num(r[iR]), date: known ? scheduleDate(dateText) : null, dateText: known ? dateText : null, time: iT >= 0 && r[iT]?.trim() ? r[iT].trim() : null };
+  }).filter((x) => x.round);
+  return { tournament: { name: name ?? '' }, schedule };
+}
+
+/**
+ * Statistics: federations [{ code, name, count }], titles [{ title, count }], games per round
+ * { rounds: [{ round, white, draws, black, forfeits, total }], total }, and the player count.
+ * Sections the page does not have are null.
+ */
+export function parseStatisticsPage(html) {
+  const name = extractName(html);
+  const tables = headedTables(html);
+  const find = (re) => tables.find((t) => re.test(t.heading) && t.rows.length);
+  const isTotal = (r) => r.some((c) => /^total$/i.test(c.trim()));
+
+  let federations = null; let players = null;
+  const fed = find(/federation/i);
+  if (fed) {
+    const [h, ...b] = fed.rows;
+    const iCode = colOf(h, /^fed$/i); const iName = colOf(h, /^federation$/i); const iN = colOf(h, /^count$/i);
+    if (iN >= 0) {
+      federations = b.filter((r) => !isTotal(r)).map((r) => ({ code: iCode >= 0 ? r[iCode] || null : null, name: iName >= 0 ? r[iName] || null : null, count: num(r[iN]) ?? 0 }));
+      const tot = b.find(isTotal);
+      players = tot ? num(tot[iN]) : federations.reduce((s, f) => s + f.count, 0);
+    }
+  }
+  let titles = null;
+  const tit = find(/title/i);
+  if (tit) {
+    const [h, ...b] = tit.rows;
+    const iT = colOf(h, /^title$/i); const iN = colOf(h, /^count$/i);
+    if (iT >= 0 && iN >= 0) titles = b.filter((r) => !isTotal(r)).map((r) => ({ title: r[iT], count: num(r[iN]) ?? 0 })).filter((x) => x.title);
+  }
+  let games = null;
+  const gam = find(/game/i);
+  if (gam) {
+    const [h, ...b] = gam.rows;
+    const ix = { round: colOf(h, /^(round|rd\.?)$/i), white: colOf(h, /white/i), draws: colOf(h, /draw/i), black: colOf(h, /black/i), forfeits: colOf(h, /forfeit/i), total: colOf(h, /^total$/i) };
+    if (ix.round >= 0 && ix.white >= 0 && ix.black >= 0) {
+      const row = (r) => Object.fromEntries(Object.entries(ix).filter(([k]) => k !== 'round').map(([k, i]) => [k, i >= 0 ? num(r[i]) ?? 0 : null]));
+      games = {
+        rounds: b.filter((r) => !isTotal(r) && num(r[ix.round])).map((r) => ({ round: num(r[ix.round]), ...row(r) })),
+        total: b.find(isTotal) ? row(b.find(isTotal)) : null,
+      };
+    }
+  }
+  return { tournament: { name: name ?? '' }, players, federations, titles, games };
+}

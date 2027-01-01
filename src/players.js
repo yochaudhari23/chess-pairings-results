@@ -53,6 +53,7 @@ const SECTION_ICON = {
   'Win percentage by opponent rating': 'target', 'Win percentage by time control': 'clock', Career: 'chart',
   'Games between them': 'swords', 'Tournaments both played': 'trophy', 'Results by round': 'rounds', 'Player details': 'info',
   'This tournament': 'chart', 'Round by round': 'grid', 'Score by opponent rating': 'target',
+  'At a glance': 'clock', 'Playing schedule': 'calendar', Statistics: 'bars', 'Tournament information': 'info',
 };
 /** Card heading with its section icon. */
 const sectionTitle = (title, tag = 'h3', cls) => node(tag, cls ? { class: cls } : {},

@@ -22,6 +22,7 @@ export function markDetailsShown(id) {
 const PARAM = {
   pairings: ['round', parseRound], details: ['round', parseRound], ranking: ['round', parseRound],
   player: ['player', parsePlayerNo], 'player-tournaments': ['player', parsePlayerNo],
+  'tournament-stats': ['round', parseRound],
 };
 
 /**
@@ -44,7 +45,7 @@ export async function fetchData(view, tournament, n, signal) {
   }
   let body = null;
   try { body = await res.json(); } catch { /* fall through */ }
-  if (res.ok && body && (Array.isArray(body.boards) || Array.isArray(body.rows) || Array.isArray(body.games) || Array.isArray(body.tournaments) || Array.isArray(body.info))) return body;
+  if (res.ok && body && (Array.isArray(body.boards) || Array.isArray(body.rows) || Array.isArray(body.games) || Array.isArray(body.tournaments) || Array.isArray(body.info) || 'statistics' in body)) return body;
   if (body?.error?.code) throw new ApiError(body.error.code, body.error.message, body);
   throw new ApiError('upstream_error', 'The data service returned an unexpected response.');
 }

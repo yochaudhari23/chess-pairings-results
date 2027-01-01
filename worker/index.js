@@ -5,15 +5,16 @@
 //   GET /api/player-tournaments?tournament=tnr123&player=12  (that player's tournaments in the Chess-Results player database)
 //   GET /api/player-search?q=Rao&fed=IND                     (players in the Chess-Results player database; q = name or FIDE ID)
 //   GET /api/player-career?key=fide:25012345                  (one player's tournaments; key from player-search)
+//   GET /api/tournament-stats?tournament=tnr123               (playing schedule + statistics pages, merged)
 // Accepts ONLY a validated tournament ID + round/player number and builds every upstream URL itself
 // (fixed approved host); never forwards arbitrary URLs. Search terms are validated (shared/search.js,
 // shared/players.js) and only ever filled into the source's own fixed search forms.
 import { normalizeTournamentId, parseRound, parsePlayerNo } from '../shared/ids.js';
 import { validateSearch } from '../shared/search.js';
 import { validatePlayerQuery, nameQueryFields, parsePlayerKey, groupPlayers } from '../shared/players.js';
-import { buildSourceUrl, buildPlayerUrl, buildDetailsUrl, PLAYER_SEARCH_URL, TOURNAMENT_SEARCH_URL } from '../shared/source.js';
+import { buildSourceUrl, buildPlayerUrl, buildDetailsUrl, buildScheduleUrl, buildStatisticsUrl, PLAYER_SEARCH_URL, TOURNAMENT_SEARCH_URL } from '../shared/source.js';
 import {
-  parsePairingsPage, parseRankingPage, parsePlayerPage, parseDetailsPage, parseTournamentSearch, parseSearchForm, parsePlayerSearch, decodeEntities,
+  parsePairingsPage, parseRankingPage, parsePlayerPage, parseDetailsPage, parseSchedulePage, parseStatisticsPage, parseTournamentSearch, parseSearchForm, parsePlayerSearch, decodeEntities,
   selectPlayerTournaments, nameSearchVariants, nameKey, PairingsError,
 } from '../shared/parser.js';
 
@@ -163,6 +164,31 @@ function pageRoute(url, parse) {
 }
 
 const playerPage = pageRoute(buildPlayerUrl, parsePlayerPage);
+const schedulePage = pageRoute((id) => buildScheduleUrl(id), parseSchedulePage);
+const statisticsPage = pageRoute((id) => buildStatisticsUrl(id), parseStatisticsPage);
+
+/**
+ * Playing schedule and statistics for the Info page, from two fixed pages fetched in parallel.
+ * If one of them fails the other is still returned (that part is null); both failing, or the
+ * "Show tournament details" gate, is reported as the error.
+ */
+async function tournamentStats(id, _n, shown = false) {
+  const [a, b] = await Promise.all([schedulePage(id, 1, shown), statisticsPage(id, 1, shown)]);
+  const gated = [a, b].find((r) => r.body?.error?.code === 'details_hidden');
+  if (gated) return gated;
+  if (a.status !== 200 && b.status !== 200) return a;
+  const ok = b.status === 200 ? b : a;
+  const s = b.status === 200 ? b.body : null;
+  return {
+    status: 200, ttl: Math.min(a.ttl, b.ttl), exp: Math.min(a.exp, b.exp),
+    body: {
+      tournament: ok.body.tournament,
+      schedule: a.status === 200 ? a.body.schedule : null,
+      statistics: s ? { players: s.players, federations: s.federations, titles: s.titles, games: s.games } : null,
+      retrievedAt: ok.body.retrievedAt,
+    },
+  };
+}
 
 const SEARCH_TEXT_FIELDS = ['txt_nachname', 'txt_vorname', 'txt_verein', 'txt_ident', 'txt_fideID', 'txt_von_tag', 'txt_bis_tag', 'txt_GJahr', 'txt_min_elo', 'txt_FED', 'txt_Fed_tur'];
 
@@ -337,6 +363,8 @@ const ROUTES = {
   '/api/ranking': { param: 'round', fallback: '1', check: parseRound, run: pageRoute((id, n) => buildSourceUrl(id, n, 'ranking'), parseRankingPage),
     invalid: 'Round must be a positive whole number.' },
   '/api/details': { param: 'round', fallback: '1', check: parseRound, run: pageRoute((id) => buildDetailsUrl(id), parseDetailsPage),
+    invalid: 'Round must be a positive whole number.' },
+  '/api/tournament-stats': { param: 'round', fallback: '1', check: parseRound, run: tournamentStats,
     invalid: 'Round must be a positive whole number.' },
   '/api/player': { param: 'player', fallback: null, check: parsePlayerNo, run: playerPage,
     invalid: 'Player must be a positive whole number (the starting number).' },
