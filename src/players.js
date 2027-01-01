@@ -221,8 +221,11 @@ async function showSearch(q, fed) {
   document.title = 'Find a player · Hall of Heroes';
   const input = node('input', { id: 'pl-q', type: 'search', autocomplete: 'off', spellcheck: 'false', maxlength: '60', placeholder: 'Player name or FIDE ID', 'aria-describedby': 'pl-hint' });
   input.value = q;
+  // "Me": search for the saved player in one tap.
+  const meNow = getMe();
+  const meBtn = meNow ? node('button', { type: 'button', class: 'me-chip', title: `Search for ${meNow.name}`, 'aria-label': `Search for yourself (${meNow.name})` }, icon(...I.me), node('span', {}, 'Me')) : '';
   const form = node('form', { class: 'finder-row', role: 'search' },
-    node('label', { class: 'filter-box search-box', for: 'pl-q' }, icon(...I.search), node('span', { class: 'sr' }, 'Player name or FIDE ID'), input),
+    node('div', { class: 'filter-box search-box' }, icon(...I.search), node('label', { class: 'sr', for: 'pl-q' }, 'Player name or FIDE ID'), input, meBtn),
     node('button', { type: 'submit', class: 'primary' }, 'Search'));
   const fedInput = node('input', { id: 'pl-fed', type: 'text', maxlength: '3', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'any', value: fed === '-' ? '' : fed });
   const fedEdit = node('div', { class: 'adv-edit', hidden: '' },
@@ -233,6 +236,7 @@ async function showSearch(q, fed) {
   chip.addEventListener('click', () => { fedEdit.hidden = !fedEdit.hidden; chip.setAttribute('aria-expanded', String(!fedEdit.hidden)); if (!fedEdit.hidden) fedInput.focus(); });
   const go = (nq, nfed) => { history.pushState({}, '', searchHref(nq.trim(), nfed || '-')); navigate(); };
   form.addEventListener('submit', (ev) => { ev.preventDefault(); go(input.value, fed); });
+  if (meBtn) meBtn.addEventListener('click', () => go(meNow.fideId ? String(meNow.fideId) : meNow.name, meNow.fideId ? '-' : meNow.federation || '-'));
   fedEdit.querySelector('#pl-fed-go').addEventListener('click', () => go(input.value, fedInput.value.trim().toUpperCase()));
 
   const status = node('p', { id: 'pl-hint', class: 's-count', role: 'status', 'aria-live': 'polite' });
