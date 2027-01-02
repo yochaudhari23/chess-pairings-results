@@ -1026,8 +1026,8 @@ html { scroll-padding-top: calc(var(--hdr-h, 5rem) + var(--pin-h, 0px) + .5rem);
 
 /* On its own the header is frosted glass. Once a pinned bar reaches it (html.pin-joined, set from main.js)
    the header and the bar turn into one opaque band, so nothing shows through while lists scroll. */
-:root { --pin-bg: color-mix(in srgb, var(--background) 66%, transparent); }
-:root.pin-joined { --pin-bg: var(--background); }
+/* Header and pinned bars are always opaque in the page colour: nothing ever shows through them. */
+:root { --pin-bg: var(--background); }
 /* No backdrop blur on the pinned bars: switching blur on and off as a bar meets the header made it flicker.
    A bar only needs to hide content once it is pinned, and then it is opaque. The swap is instant. */
 header.site::before, .pinbar::before, .tf-bar::before { -webkit-backdrop-filter: none; backdrop-filter: none; transition: none; }
@@ -1063,3 +1063,34 @@ html { overscroll-behavior-y: contain; }
 @keyframes ptr-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ptr.spin .ic { animation-duration: 2.4s; } }
 .t-head .name-more { justify-self: start; }
+
+/* ---------- Phones: smaller round chips, a small Back button, a more compact player page ---------- */
+@media (max-width: 719.98px) {
+  .pill { min-width: 2.25rem; min-height: 2.25rem; padding: .1875rem .375rem; font-size: .9375rem; border-radius: 10px; }
+  .pill .pl { font-size: .5rem; }
+  .round-pills { gap: .3125rem; }
+
+  .t-head #back-to-list { width: 2rem; min-width: 2rem; height: 2rem; min-height: 2rem; margin-top: -.1875rem; }
+  .t-head #back-to-list .ic { width: 16px; height: 16px; }
+  .t-head:has(#back-to-list:not([hidden])) { column-gap: .5rem; }
+
+  .profile { gap: .625rem; padding: .875rem; }
+  .p-head { gap: .625rem; }
+  .profile .chess-av.av-lg { width: 3.25rem; height: 3.25rem; }
+  .p-id h2, #player-name { font-size: 1.1875rem; line-height: 1.1; }
+  .p-id .note { font-size: .6875rem; }
+  .profile .stats { gap: .375rem; grid-template-columns: repeat(auto-fit, minmax(3.75rem, 1fr)); }
+  .profile > .stats:first-of-type { margin-top: .25rem; }
+  .profile .stats + .stats { margin-top: .375rem; }
+  .profile .stat { padding: .4375rem .125rem; gap: .125rem; border-radius: var(--r-md); }
+  .profile .stat .v { font-size: 1.125rem; }
+  .profile .stat .v.txt { font-size: .875rem; line-height: 1.3; }
+  .profile .stat .l { font-size: .625rem; }
+  .profile .form { width: 1.5rem; height: 1.5rem; font-size: .6875rem; border-radius: 6px; }
+  .profile .form-strip .note, .profile .pl-sub { font-size: .6875rem; }
+  .game { padding: .5rem .625rem; gap: .5rem; }
+  .g-opp { font-size: .8125rem; }
+  .g-opp .note { font-size: .6875rem; }
+  dl.facts { font-size: .75rem; gap: .25rem .75rem; }
+  .pl-h, .details-card h3, .card > h3 { font-size: 1rem; }
+}
