@@ -13,6 +13,8 @@ const P = {
   search: ['M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14', 'm20 20-3.5-3.5'],
   me: ['M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8', 'M4 21a8 8 0 0 1 16 0'],
   live: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18', 'M12 7v5l3 2'],
+  chart: ['M3 3v18h18', 'm7 14 4-4 4 4 5-6'],
+  swap: ['M7 7h13l-4-4', 'M17 17H4l4 4'],
   grid: ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M3 14h7v7H3z', 'M14 14h7v7h-7z'],
 };
 const today = () => new Date().toISOString().slice(0, 10);
@@ -103,15 +105,16 @@ function showWelcome() {
 // ---------- saved: your tournaments ----------
 async function showMine(me) {
   const my = run;
-  const forget = node('button', { type: 'button', class: 'link-btn' }, 'Not you?');
+  const forget = node('button', { type: 'button', class: 'secondary home-forget' }, icon(...P.swap), 'Not you?');
   forget.addEventListener('click', () => { if (isMe(me)) clearMe(); });
-  const head = node('section', { class: 'home-hero home-me' },
+  const head = node('section', { class: 'home-hero home-me', 'aria-label': 'Welcome back' },
     avatar(me.name),
     node('div', { class: 'home-me-body' },
       node('p', { class: 'home-kicker' }, 'Welcome back'),
-      node('h2', { class: 'home-title' }, me.name, ' ', youTag()),
-      node('p', { class: 'home-links' },
-        node('a', { href: careerHref(me.key), 'data-pl': '1' }, 'Your career'), ' · ', forget)));
+      node('h2', { class: 'home-title' }, me.name, ' ', youTag())),
+    node('div', { class: 'home-actions' },
+      node('a', { class: 'primary home-career', href: careerHref(me.key), 'data-pl': '1' }, icon(...P.chart), 'Your career'),
+      forget));
   const body = node('div', { class: 'home-body' });
   root.replaceChildren(head, body, node('div', { class: 'home-foot' }, browseBtn()));
   let c = careers.get(me.key);

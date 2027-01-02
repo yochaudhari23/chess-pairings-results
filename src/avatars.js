@@ -1,26 +1,32 @@
-// Player avatars: a flat, two-tone chess piece (original drawings) in a circle.
+// Player avatars: a flat, two-tone chess piece bust (original drawings), cropped by a ringed circle.
 // Rank picks the piece: 1st king, 2nd queen, 3rd bishop, 4th knight, 5th rook. Anyone else (or no rank known)
 // gets a bishop, knight or rook picked from their name, so they look the same on every page. No pawns.
 // Drawn with SVG DOM (the CSP allows no inline HTML). The shaded left facet is the same shape clipped.
 
-const BASE = 'M5 18h14v3.4H5Z';
+// Bust style: each piece stands on a collar and a wide foot that runs off the bottom of the circle,
+// so the round frame crops it like a portrait.
+const FOOT = ['M8.6 16.4h6.8v1.5H8.6Z', 'M7.6 18.5h8.8l.9 1.1H6.7Z', 'M6.4 20.2h11.2L19.4 25H4.6Z'];
 const PIECES = {
-  king: [BASE,
-    'M11 1.8h2v1.8h1.7v1.9H13V7h-2V5.5H9.3V3.6H11Z',
-    'M7 7.8C8.6 7.2 10.3 6.9 12 6.9s3.4.3 5 .9l-1.6 3H8.6Zm1.6 3h6.8l-1.9 2.9 2.5 4.3H8l2.5-4.3Z'],
-  queen: [BASE,
-    'M6.4 4.8 9 8.5l.3-4.9 1.8 4.2L12 2.2l.9 5.6 1.8-4.2.3 4.9 2.6-3.7-1.4 6.8-2.5 1.7L15.4 18H8.6l1.8-4.6-2.5-1.7Z'],
-  bishop: [BASE,
-    'M12 2.4 16.2 6.6 12 10.8 7.8 6.6ZM13.3 4.6l.9.9-2.6 2.6-.9-.9Z',
-    'M9.6 10.6h4.8v1.4H9.6Zm.9 1.4h3l2.3 6H8.2Z'],
-  knight: [BASE,
-    'M8.8 18c-.5-2.9.5-4.7 2.6-6.1l-2.1-.7-1.6 1.2-1.4-1.6C7.1 7.3 9.4 4.5 12.5 3.5l.3-1.4 1.5 1.3c2.9.6 4.1 3.6 4.1 7 0 3.2-1.2 5.6-1.6 7.6Z'
-    + 'M11.2 6.4a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8Z'],
-  rook: [BASE,
-    'M6.8 3.6h2.5v1.9h1.5V3.6h2.4v1.9h1.5V3.6h2.5v4.8l-1.7 1.3.6 8.3H8l.6-8.3-1.8-1.3Z'],
+  king: [...FOOT,
+    'M11.1 1.2h1.8v1.5h1.5v1.7h-1.5v1.7h-1.8V4.4H9.6V2.7h1.5Z',
+    'M10.2 6.6h3.6v1.2h-3.6Z',
+    'M6.8 8.4h10.4l-2.6 8H9.4Z'],
+  queen: [...FOOT,
+    'M12 1.4a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Z',
+    'M6.4 5.2 9 7.6l1.4-3L12 7.2l1.6-2.6 1.4 3 2.6-2.4-1.5 6H7.9Z',
+    'M8.2 11.2h7.6l-1.5 5.2H9.7Z'],
+  bishop: [...FOOT,
+    'M12 1.3a1.05 1.05 0 1 1 0 2.1 1.05 1.05 0 0 1 0-2.1Z',
+    'M12 3.8c2.5 1.7 3.8 3.8 3.8 5.9 0 1.5-.9 2.6-2 3.1h-3.6c-1.1-.5-2-1.6-2-3.1 0-2.1 1.3-4.2 3.8-5.9ZM13.9 5.7l1 .9-3 3.8-1-.8Z',
+    'M9.4 13.2h5.2v1.2H9.4Zm.6 1.2h4l.5 2H9.5Z'],
+  knight: [...FOOT,
+    'M9 16.6c-.4-2.5.6-4 2.6-5.2l-2.2-.6-1.7 1.3-1.6-1.6C6.9 7 9.3 4 12.6 3l.4-1.6 1.6 1.4c3.1.7 4.4 3.7 4.4 7.1 0 2.9-1 5-1.4 6.7Z'
+    + 'M11.2 5.9a.95.95 0 1 1 0 1.9.95.95 0 0 1 0-1.9Z'],
+  rook: [...FOOT,
+    'M6.8 2.6h2.4v1.9h1.6V2.6h2.4v1.9h1.6V2.6h2.4v4.9l-1.8 1.3.7 7.6H7.9l.7-7.6-1.8-1.3Z'],
 };
 // The shaded (left) facet of every piece: a jagged split down the middle, like light from the right.
-const SHADE_CLIP = 'M0 0h11.6l-1 8.8 1.6 4.4-1.4 4.8H9.4v6.4H0Z';
+const SHADE_CLIP = 'M0 0h11.6l-1 8.8 1.6 4.4-1.4 4.8H9.4v7H0Z';
 const FILLERS = ['bishop', 'knight', 'rook'];
 const BY_RANK = { 1: 'king', 2: 'queen', 3: 'bishop', 4: 'knight', 5: 'rook' };
 
