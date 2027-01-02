@@ -86,7 +86,16 @@ function applyTheme(t, save) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[t].bar);
   if (save) { try { localStorage.setItem('theme', t); } catch { /* storage unavailable */ } }
 }
-applyTheme(document.documentElement.getAttribute('data-palette') || (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'), false);
+// The saved choice wins; theme.js may be an older cached copy that only knew light and dark.
+function initialTheme() {
+  let t = null;
+  try { t = localStorage.getItem('theme'); } catch { /* storage unavailable */ }
+  if (THEMES[t]) return t;
+  const p = document.documentElement.getAttribute('data-palette');
+  if (THEMES[p]) return p;
+  return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+applyTheme(initialTheme(), false);
 function openThemeMenu(focusFirst) {
   themeMenu.hidden = false;
   themeBtn.setAttribute('aria-expanded', 'true');
