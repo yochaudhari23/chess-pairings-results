@@ -34,13 +34,13 @@ const homeEl = $('home');
 // With no tournament open, home shows your tournaments (or asks who you are); the finder opens only on request.
 function syncForm() {
   if (playersMode) {
-    $('page-tabs').hidden = true; el.form.hidden = true; el.change.hidden = false; $('finder-close').hidden = true;
+    $('tabbar').hidden = true; el.form.hidden = true; el.change.hidden = false; $('finder-close').hidden = true;
     if (!homeEl.hidden) hideHome();
     return;
   }
   const loaded = !el.view.hidden;
   const home = !loaded && !formOpen;
-  $('page-tabs').hidden = !loaded;
+  $('tabbar').hidden = !loaded;
   el.form.hidden = !formOpen;
   el.change.hidden = formOpen;
   $('finder-close').hidden = false;
@@ -1009,6 +1009,44 @@ function syncMyCareer() {
   if (me) { el.myCareer.href = careerHref(me.key); el.myCareer.title = `Your career: ${me.name}`; el.myCareer.setAttribute('aria-label', `Your career (${me.name})`); }
 }
 
+// ---------- "next round is out" badge on the Info tab ----------
+// While a tournament is running, the newest published round whose results are still coming in is shown
+// as a number on Info. Known from the pairings page in view, else from one background fetch per tournament.
+const liveRound = new Map(); // id -> { round, pending }
+function showInfoBadge(id) {
+  const b = $('info-badge');
+  const tab = $('tab-details');
+  const v = id === current.tournament ? liveRound.get(id) : null;
+  const on = !!(v && v.pending > 0);
+  b.hidden = !on;
+  b.textContent = on ? String(v.round) : '';
+  tab.setAttribute('aria-label', on ? `Info. Round ${v.round} pairings are out` : 'Info');
+  tab.title = on ? `Round ${v.round} pairings are out` : '';
+}
+async function updateInfoBadge(id, d, view, round) {
+  // The pairings pages list every round with pairings (the standings can lag a round behind).
+  const count = (p) => (p.boards ?? []).filter((b) => b.kind === 'pending').length;
+  const newest = (p) => (p?.rounds?.length ? Math.max(...p.rounds) : null);
+  let last = newest(d);
+  if (!last) { showInfoBadge(id); return; }
+  const known = liveRound.get(id);
+  if (view === 'pairings' && d.boards && round === last) {
+    liveRound.set(id, { round: last, pending: count(d) });
+  } else if (!known || known.round < last) {
+    try {
+      let p = await fetchData('pairings', id, last);
+      if (newest(p) > last) { last = newest(p); p = await fetchData('pairings', id, last); }
+      liveRound.set(id, { round: last, pending: count(p) });
+    } catch { liveRound.set(id, { round: last, pending: 0 }); }
+  }
+  showInfoBadge(id);
+  const v = liveRound.get(id);
+  if (id === current.tournament && v) {
+    $('latest-round').title = `Latest round (${v.round})`;
+    $('latest-round').setAttribute('aria-label', `Latest round, round ${v.round}`);
+  }
+}
+
 function renderBoards() {
   el.list.replaceChildren();
   el.clearFilter.hidden = !filterValue();
@@ -1140,6 +1178,7 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
     el.filterWrap.hidden = view === 'details';
     renderBoards();
     if (view === 'details') loadTournamentStats(id);
+    updateInfoBadge(id, d, view, round);
     showUpdated(d.retrievedAt);
   } catch (e) {
     if (e?.name === 'AbortError' || mine !== seq) return;
@@ -1458,7 +1497,7 @@ const step = (d) => {
 };
 el.prev.addEventListener('click', () => step(-1));
 el.next.addEventListener('click', () => step(1));
-el.refresh.addEventListener('click', () => current.tournament && (ts = null, true) && load(current.tournament, current.round, current.view, { url: 'none', player: current.player, compare: current.compare }));
+el.refresh.addEventListener('click', () => current.tournament && (ts = null, liveRound.delete(current.tournament), true) && load(current.tournament, current.round, current.view, { url: 'none', player: current.player, compare: current.compare }));
 el.filter.addEventListener('input', () => {
   renderBoards();
   if (current.tournament) setUrl(current.tournament, current.round, current.view, 'replace');
@@ -1497,6 +1536,10 @@ el.copy.addEventListener('click', async () => {
 });
 initPlayers({ root: $('pl-view'), navigate: () => route('none') });
 initHome({ root: homeEl, openFinder });
+$('latest-round').addEventListener('click', () => {
+  const last = Math.max(liveRound.get(current.tournament)?.round ?? 0, ...rounds, 0) || null;
+  if (current.tournament && last) { load(current.tournament, last, 'pairings', { url: 'push', focus: true }); window.scrollTo({ top: 0 }); }
+});
 // The logo goes home (your tournaments, or the welcome search).
 $('home-link').addEventListener('click', (ev) => {
   if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
