@@ -937,3 +937,13 @@ body::after {
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   @media (max-width: 719.98px) { .view-tabs, .tab-fab { background: var(--nav); } }
 }
+/* Top header: sticks while scrolling, frosted so the page blurs underneath, fading out at its lower edge. */
+header.site { position: sticky; top: 0; z-index: 25; }
+header.site::before { content: ""; position: absolute; z-index: -1; pointer-events: none; top: 0; bottom: -.75rem; left: calc(50% - 50vw); right: calc(50% - 50vw);
+  background: color-mix(in srgb, var(--background) 80%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4);
+  -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent); mask-image: linear-gradient(to bottom, #000 72%, transparent); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  header.site::before { background: color-mix(in srgb, var(--background) 94%, transparent); }
+}
+html { scroll-padding-top: 5.5rem; }
