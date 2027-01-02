@@ -922,3 +922,18 @@ body::after {
 .pl-actions { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
 .pl-actions .button, .pl-actions button { min-height: 2.5rem; padding: 0 .625rem; gap: .35rem; font-size: .8125rem; font-weight: 600; white-space: nowrap; border-radius: var(--r-md); }
 .pl-actions .ic { width: 15px; height: 15px; flex: none; }
+/* Bottom bar on phones: frosted glass. Content scrolling underneath is blurred, with a soft blurred
+   fade band behind the bar so text never shows sharp right up against it. */
+@media (max-width: 719.98px) {
+  .tabbar::before { content: ""; position: absolute; z-index: -1; pointer-events: none;
+    left: -1rem; right: -1rem; top: -1.75rem; bottom: calc(-.75rem - env(safe-area-inset-bottom));
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--background) 55%, transparent) 60%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 55%); mask-image: linear-gradient(to bottom, transparent, #000 55%); }
+  .view-tabs, .tab-fab { background: color-mix(in srgb, var(--nav) 68%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); }
+  .view-tabs button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent-soft) 88%, transparent); }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media (max-width: 719.98px) { .view-tabs, .tab-fab { background: var(--nav); } }
+}
