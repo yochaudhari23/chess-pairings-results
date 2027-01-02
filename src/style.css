@@ -195,7 +195,6 @@ h1 { font-family: var(--font-num); font-weight: 700; font-size: 1.5rem; line-hei
 .pill.na { border-style: dashed; color: var(--muted-foreground); }
 .back-btn { background: var(--card); color: var(--foreground); border-color: var(--border); padding-left: .625rem; }
 #back-label .more { font-weight: 500; color: var(--muted-foreground); }
-@media (max-width: 479.98px) { #back-label .more { display: none; } }
 
 /* ---------- filter and status ---------- */
 #filter-wrap { margin: .75rem 0 .5rem; }
@@ -1030,6 +1029,8 @@ html { scroll-padding-top: calc(var(--hdr-h, 5rem) + var(--pin-h, 0px) + .5rem);
 :root { --pin-bg: color-mix(in srgb, var(--background) 66%, transparent); --pin-blur: blur(30px) saturate(1.6); }
 :root.pin-joined { --pin-bg: var(--background); --pin-blur: none; }
 header.site::before, .pinbar::before, .tf-bar::before { -webkit-backdrop-filter: var(--pin-blur); backdrop-filter: var(--pin-blur); transition: background-color .2s ease; }
+/* The Hall of Heroes header itself is always opaque */
+header.site::before { background: var(--background); -webkit-backdrop-filter: none; backdrop-filter: none; }
 @media (prefers-reduced-motion: reduce) { header.site::before, .pinbar::before, .tf-bar::before { transition: none; } }
 
 
@@ -1038,7 +1039,10 @@ header.site::before, .pinbar::before, .tf-bar::before { -webkit-backdrop-filter:
    It scrolls with the page; only the round and filter bars below it pin. */
 .t-head { position: relative; isolation: isolate; padding: .5rem 0 .625rem; }
 .t-head::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(50% - 50vw); right: calc(50% - 50vw); background: var(--background); }
-.t-head .back-btn { margin-bottom: .5rem; }
+/* Back is a round icon to the left of the name, in the same row */
+.t-head:has(#back-to-list:not([hidden])) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .625rem; align-items: start; }
+.t-head:has(#back-to-list:not([hidden])) > :not(#back-to-list) { grid-column: 2; }
+.t-head #back-to-list { grid-column: 1; grid-row: 1 / span 3; width: 2.5rem; min-width: 2.5rem; height: 2.5rem; min-height: 2.5rem; padding: 0; border-radius: 50%; justify-content: center; margin-top: -.375rem; }
 /* The pinned bar hides when it has nothing to show (a player's page has no rounds or player filter) */
 .pinbar:has(#round-nav[hidden]):has(#filter-wrap[hidden]) { display: none; }
 .t-head #t-name { margin-top: 0; }
@@ -1057,3 +1061,4 @@ html { overscroll-behavior-y: contain; }
 .ptr.spin .ic { animation: ptr-spin .8s linear infinite; }
 @keyframes ptr-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ptr.spin .ic { animation-duration: 2.4s; } }
+.t-head .name-more { justify-self: start; }

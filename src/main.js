@@ -1221,6 +1221,7 @@ function updateChrome(id, round, view, player, compare) {
   el.roundNav.hidden = sub || view === 'details' || view === 'players';
   el.back.hidden = !sub;
   el.backLabel.replaceChildren('Back', node('span', { class: 'more' }, view === 'players' ? ' to players' : view === 'details' ? ' to details' : ` to ${view === 'ranking' ? 'standings after' : 'round'} ${round}`));
+  el.back.title = el.backLabel.textContent; // the button shows only an arrow
   if (sub) el.sibWrap.hidden = true;
 }
 
