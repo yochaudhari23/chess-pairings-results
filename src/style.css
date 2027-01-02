@@ -963,6 +963,15 @@ html { scroll-padding-top: 5.5rem; }
 }
 :root[data-theme="dark"][data-palette="warm"] .rs-black { background: #5E5242; }
 
+/* Linen: a warm light theme (off-white page, white cards, stone ink, brown links) */
+:root[data-theme="light"][data-palette="linen"] {
+  --background: #F5F1EA; --foreground: #1C1917; --card: #FFFFFF; --card-2: #F1ECE4; --border: #E4DED4; --muted-foreground: #6B645C;
+  --accent-soft: #FBEFD2; --nav: #FFFFFF; --draw-bg: #E3DDD3; --disc-b: #1C1917;
+  --link: #A14A0B; --ring: #B45309;
+  --shadow: 0 1px 2px rgb(41 30 16 / .05), 0 6px 18px -6px rgb(41 30 16 / .09);
+  --glow-a: rgb(242 185 53 / .30); --glow-b: rgb(214 140 80 / .16); --sq: rgb(120 80 40 / .06); --dots: rgb(41 30 16 / .06);
+}
+
 /* ---------- Theme menu (from the header's theme button) ---------- */
 .theme-wrap { position: relative; }
 .theme-menu { position: absolute; top: calc(100% + .5rem); right: 0; z-index: 40; width: 13.5rem; padding: .375rem; display: grid; gap: .125rem;
@@ -982,6 +991,7 @@ html { scroll-padding-top: 5.5rem; }
 .tm-sw::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 50%; }
 .tm-sw i { position: absolute; right: .3rem; top: .3rem; width: .5rem; height: .5rem; border-radius: 50%; background: #F2B935; }
 .tm-light { background: #F3F4F8; } .tm-light::before { background: #FFFFFF; }
+.tm-linen { background: #F5F1EA; } .tm-linen::before { background: #FFFFFF; }
 .tm-dark { background: #0B0B0C; } .tm-dark::before { background: #1C1C1F; }
 .tm-material { background: #1A1E24; } .tm-material::before { background: #2C333E; }
 .tm-warm { background: #15120E; } .tm-warm::before { background: #2A231B; }

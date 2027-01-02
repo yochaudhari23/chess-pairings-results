@@ -70,8 +70,14 @@ function openFinder() {
   formOpen = true; syncForm(); el.form.scrollIntoView({ block: 'start' }); el.input.focus(); el.input.select(); }
 el.change.addEventListener('click', openFinder);
 
-// ---------- theme: Light (white), Dark (graphite), Material (slate grey), Warm (walnut) ----------
-const THEMES = { light: { label: 'Light', bar: '#F3F4F8' }, dark: { label: 'Dark', bar: '#0B0B0C' }, material: { label: 'Material', bar: '#1A1E24' }, warm: { label: 'Warm', bar: '#15120E' } };
+// ---------- theme: Light (white), Linen (warm white), Dark (graphite), Material (slate grey), Warm (walnut) ----------
+const THEMES = {
+  light: { label: 'Light', bar: '#F3F4F8', mode: 'light' },
+  linen: { label: 'Linen', bar: '#F5F1EA', mode: 'light' },
+  dark: { label: 'Dark', bar: '#0B0B0C', mode: 'dark' },
+  material: { label: 'Material', bar: '#1A1E24', mode: 'dark' },
+  warm: { label: 'Warm', bar: '#15120E', mode: 'dark' },
+};
 const themeBtn = $('theme-toggle');
 const themeMenu = $('theme-menu');
 const themeOpts = [...themeMenu.querySelectorAll('[data-theme-opt]')];
@@ -79,7 +85,7 @@ function applyTheme(t, save) {
   if (!THEMES[t]) t = 'dark';
   const root = document.documentElement;
   root.setAttribute('data-palette', t);
-  root.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
+  root.setAttribute('data-theme', THEMES[t].mode);
   themeBtn.setAttribute('aria-label', `Theme: ${THEMES[t].label}`);
   themeBtn.title = themeBtn.getAttribute('aria-label');
   for (const o of themeOpts) o.setAttribute('aria-checked', String(o.dataset.themeOpt === t));
