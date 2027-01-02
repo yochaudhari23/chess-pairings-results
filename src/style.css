@@ -1037,7 +1037,12 @@ html { scroll-padding-top: calc(var(--hdr-h, 5rem) + var(--pin-h, 0px) + .5rem);
 /* Keep each frosted band on its own compositing layer: without it the header's blur over the
    animated backdrop flickers in some browsers. Header and pinned bars share the same recipe. */
 
-:root { --pin-bg: color-mix(in srgb, var(--background) 92%, transparent); }
+/* On its own the header is frosted glass. Once a pinned bar reaches it (html.pin-joined, set from main.js)
+   the header and the bar turn into one opaque band, so nothing shows through while lists scroll. */
+:root { --pin-bg: color-mix(in srgb, var(--background) 66%, transparent); --pin-blur: blur(30px) saturate(1.6); }
+:root.pin-joined { --pin-bg: var(--background); --pin-blur: none; }
+header.site::before, .pinbar::before, .tf-bar::before { -webkit-backdrop-filter: var(--pin-blur); backdrop-filter: var(--pin-blur); transition: background-color .2s ease; }
+@media (prefers-reduced-motion: reduce) { header.site::before, .pinbar::before, .tf-bar::before { transition: none; } }
 
 /* Back shares the list filter's row: while a list filter is pinned on a page with Back (a player's page),
    the filter pins at the header line, leaves room on its left, and the Back bar drops its own band. */

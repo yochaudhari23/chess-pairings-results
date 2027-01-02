@@ -85,17 +85,26 @@ el.change.addEventListener('click', openFinder);
   watch($('back-to-list'), '--back-w', 'width');
   // A list filter pinned at the header line on a page with Back (a player's page) shares its row with Back.
   let queued = false;
+  // Also: once any pinned bar reaches the header line, the two join and turn opaque (html.pin-joined);
+  // until then the header alone stays frosted.
+  const atLine = (elm, hdr) => elm.offsetParent !== null && elm.getBoundingClientRect().height > 24 && Math.abs(elm.getBoundingClientRect().top - hdr) < 2;
   const markStuck = () => {
     queued = false;
     const back = $('back-to-list');
     const hdr = parseFloat(rootStyle.getPropertyValue('--hdr-h')) || 0;
-    for (const bar of document.querySelectorAll('#results .tf-bar')) {
-      bar.classList.toggle('stuck', !back.hidden && Math.abs(bar.getBoundingClientRect().top - hdr) < 2);
+    let joined = atLine($('pinbar'), hdr);
+    for (const bar of document.querySelectorAll('.tf-bar')) {
+      const here = atLine(bar, hdr);
+      joined ||= here;
+      if (bar.closest('#results')) bar.classList.toggle('stuck', !back.hidden && here);
     }
+    document.documentElement.classList.toggle('pin-joined', joined);
   };
   const queue = () => { if (!queued) { queued = true; requestAnimationFrame(markStuck); } };
   addEventListener('scroll', queue, { passive: true });
   addEventListener('resize', queue);
+  // Pages change without scrolling (new round, new tab): look again when the page's content changes.
+  new MutationObserver(queue).observe(document.querySelector('main'), { childList: true, subtree: true });
 }
 
 // ---------- theme: Cool (white), Linen (warm white), AMOLED (graphite), Material (slate grey), Warm (walnut) ----------
