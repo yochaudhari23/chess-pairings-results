@@ -76,7 +76,7 @@ function applyTheme(t, save) {
   document.documentElement.setAttribute('data-theme', t);
   themeBtn.setAttribute('aria-label', t === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
   themeBtn.title = themeBtn.getAttribute('aria-label');
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#1A1E24' : '#E2E2E2');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#0E1320' : '#F3F4F8');
   if (save) { try { localStorage.setItem('theme', t); } catch { /* storage unavailable */ } }
 }
 applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark', false);
