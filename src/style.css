@@ -525,15 +525,6 @@ dl.facts { margin: .5rem 0 0; display: grid; grid-template-columns: fit-content(
 @media (max-width: 379.98px) { .side .pn { align-self: stretch; flex: none; } .side .pname .meta { margin-left: 0; } }
 
 /* Player and comparison pages: the tournament card shrinks to one line, as in the mockups */
-#view:has(#back-to-list:not([hidden])) .hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; padding: .5rem .5rem .5rem 1rem; }
-#view:has(#back-to-list:not([hidden])) .hero::after,
-#view:has(#back-to-list:not([hidden])) #t-status,
-#view:has(#back-to-list:not([hidden])) #t-more,
-#view:has(#back-to-list:not([hidden])) #t-meta,
-#view:has(#back-to-list:not([hidden])) .sibling { display: none; }
-#view:has(#back-to-list:not([hidden])) .hero-top { display: contents; }
-#view:has(#back-to-list:not([hidden])) .hero-actions { grid-column: 2; grid-row: 1; margin: 0; }
-#view:has(#back-to-list:not([hidden])) #t-name { grid-column: 1; grid-row: 1; margin: 0; font-size: 1.0625rem; display: block; -webkit-line-clamp: unset; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .controls:has(#back-to-list:not([hidden])) { margin-bottom: .75rem; }
 
 /* ---------- Find a tournament (mockup layout) ---------- */
@@ -1054,3 +1045,16 @@ header.site::before, .pinbar::before, .tf-bar::before { -webkit-backdrop-filter:
 #results:has(.tf-bar.stuck) .pinbar { pointer-events: none; }
 #results:has(.tf-bar.stuck) .pinbar #back-to-list { pointer-events: auto; }
 @media (prefers-reduced-motion: reduce) { .tf-bar .filter-box { transition: none; } }
+
+/* ---------- Tournament heading: name and section under the header, no card ---------- */
+.t-head { padding: .375rem 0 0; }
+.t-head #t-name { margin-top: 0; }
+.t-head .sibling { margin-top: .5rem; }
+.t-head .sibling select { background-color: var(--card); border-color: var(--border); }
+/* Info page: the tools that used to sit in the tournament card */
+.t-tools { display: flex; align-items: center; gap: .5rem; margin-top: .625rem; padding: .375rem .375rem .375rem .75rem; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--card); }
+.t-tools:not([hidden]) { display: flex; }
+.t-tools-top { display: contents; }
+.t-tools #t-status { order: 0; flex: none; }
+.t-tools .hero-meta { order: 1; flex: 1; min-width: 0; margin: 0; font-size: .8125rem; }
+.t-tools .hero-actions { order: 2; margin: 0 0 0 auto; }

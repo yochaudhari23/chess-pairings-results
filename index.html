@@ -75,22 +75,25 @@
     </form>
 
     <section id="view" hidden aria-labelledby="t-name">
-      <div class="hero">
-        <div class="hero-top">
-          <span id="t-status" class="live-chip" hidden></span>
+      <!-- The tournament's name (opens Info) and its section picker, right under the header -->
+      <div class="t-head">
+        <h2 id="t-name" role="link" tabindex="0" title="Tournament info"></h2>
+        <button type="button" id="t-more" class="name-more" aria-expanded="false" aria-controls="t-name" hidden>Show full name</button>
+        <div id="sibling-wrap" class="sibling" hidden>
+          <label for="sibling-select">Section</label>
+          <select id="sibling-select"></select>
+        </div>
+      </div>
+      <!-- Status, counts and tools: shown on the Info page only -->
+      <div id="t-tools" class="t-tools" hidden>
+        <div class="t-tools-top"><span id="t-status" class="live-chip" hidden></span>
           <div class="hero-actions">
             <button type="button" id="refresh" class="icon-btn sm" title="Refresh results" aria-label="Refresh results"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M20 12a8 8 0 1 1-2.34-5.66'/><path d='M20 4v5h-5'/></svg></button>
             <button type="button" id="copy" class="icon-btn sm" title="Copy link" aria-label="Copy link"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x='9' y='9' width='11' height='11' rx='2'/><path d='M5 15V6a2 2 0 0 1 2-2h9'/></svg></button>
             <a id="source-link" class="icon-btn sm" title="Open on Chess-Results" href="#" target="_blank" rel="noopener noreferrer"><span class="sr">Open on Chess-Results (opens in a new tab)</span><svg class="ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M14 4h6v6'/><path d='M20 4 10 14'/><path d='M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4'/></svg></a>
           </div>
         </div>
-        <h2 id="t-name" role="link" tabindex="0" title="Tournament info"></h2>
-        <button type="button" id="t-more" class="name-more" aria-expanded="false" aria-controls="t-name" hidden>Show full name</button>
         <p id="t-meta" class="hero-meta"></p>
-        <div id="sibling-wrap" class="sibling" hidden>
-          <label for="sibling-select">Section</label>
-          <select id="sibling-select"></select>
-        </div>
       </div>
       <p id="copy-status" class="hint" role="status"></p>
 

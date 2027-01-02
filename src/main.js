@@ -92,7 +92,8 @@ el.change.addEventListener('click', openFinder);
     queued = false;
     const back = $('back-to-list');
     const hdr = parseFloat(rootStyle.getPropertyValue('--hdr-h')) || 0;
-    let joined = atLine($('pinbar'), hdr);
+    // The Back row alone stays frosted; it turns opaque with the header only once a list filter joins it.
+    let joined = back.hidden && atLine($('pinbar'), hdr);
     for (const bar of document.querySelectorAll('.tf-bar')) {
       const here = atLine(bar, hdr);
       joined ||= here;
@@ -1244,6 +1245,8 @@ function updateChrome(id, round, view, player, compare) {
   syncFab(sub && view !== 'pairings' && view !== 'ranking' ? 'players' : view);
   // On a profile or comparison the round and tournament pickers don't apply; offer a way back instead.
   el.roundNav.hidden = sub || view === 'details' || view === 'players';
+  // Refresh, copy link, Chess-Results link, status and counts live on the Info page only.
+  $('t-tools').hidden = sub || view !== 'details';
   el.back.hidden = !sub;
   el.backLabel.replaceChildren('Back', node('span', { class: 'more' }, view === 'players' ? ' to players' : view === 'details' ? ' to details' : ` to ${view === 'ranking' ? 'standings after' : 'round'} ${round}`));
   if (sub) el.sibWrap.hidden = true;
