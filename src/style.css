@@ -918,3 +918,7 @@ body::after {
 #t-name[role="link"] { cursor: pointer; border-radius: 6px; }
 #t-name[role="link"]:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-color: var(--accent); }
 #t-name[role="link"]:focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; }
+/* Player page actions: compact, one line each ("Compare with me" no longer wraps). */
+.pl-actions { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
+.pl-actions .button, .pl-actions button { min-height: 2.5rem; padding: 0 .625rem; gap: .35rem; font-size: .8125rem; font-weight: 600; white-space: nowrap; border-radius: var(--r-md); }
+.pl-actions .ic { width: 15px; height: 15px; flex: none; }

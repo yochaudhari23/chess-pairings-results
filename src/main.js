@@ -327,7 +327,8 @@ function renderPlayers(q) {
   const all = data.rows.map((r, i) => ({ r, meta: data.meta?.[i] ?? null }))
     .sort((x, y) => norm(x.r[data.nameCol] || '').localeCompare(norm(y.r[data.nameCol] || '')));
   const list = q ? all.filter((x) => norm(x.r[data.nameCol]).includes(q)) : all;
-  setStatus(q ? `Showing ${list.length} of ${all.length} players for “${filterValue()}”.` : `${all.length} players, A–Z. Tap a name for their games.`, list.length || !q ? '' : 'warn');
+  const asOf = data.round && data.round < current.round ? ` Points after round ${data.round} (round ${current.round} standings are not out yet).` : '';
+  setStatus(q ? `Showing ${list.length} of ${all.length} players for “${filterValue()}”.${asOf}` : `${all.length} players, A–Z. Tap a name for their games.${asOf}`, list.length || !q ? '' : 'warn');
   el.list.append(globalSearchLink());
   if (!list.length) return;
   el.list.append(node('ul', { class: 'cards rank-cards players-list', 'aria-label': 'Players' }, ...list.map(({ r, meta }) => {
@@ -1166,6 +1167,19 @@ const MESSAGES = {
 };
 const NOT_AVAILABLE = ['not_published', 'round_not_found'];
 
+// The Players list comes from the standings. While a round is being played its standings are not out yet,
+// so fall back to the newest standings that are (the round in the link stays as it is).
+async function playersData(id, round, signal) {
+  try {
+    return await fetchData(apiView('players'), id, round, signal);
+  } catch (e) {
+    const code = e instanceof ApiError ? e.code : null;
+    const have = (e.data?.rounds ?? []).filter((r) => r < round);
+    if (!NOT_AVAILABLE.includes(code) || !have.length) throw e;
+    return fetchData(apiView('players'), id, Math.max(...have), signal);
+  }
+}
+
 // ---------- load ----------
 async function load(id, round, view, { url = 'push', focus = false, fallbackRound = null, player = null, compare = null } = {}) {
   if (compare) player = null;
@@ -1188,7 +1202,10 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
   setStatus(compare ? 'Loading both players…' : player ? 'Loading player…' : view === 'ranking' ? 'Loading standings…' : view === 'players' ? 'Loading players…' : view === 'details' ? 'Loading details…' : 'Loading pairings…');
 
   try {
-    const d = compare ? await fetchPair(id, compare, controller.signal) : await fetchData(player ? 'player' : apiView(view), id, player ?? round, controller.signal);
+    const d = compare ? await fetchPair(id, compare, controller.signal)
+      : player ? await fetchData('player', id, player, controller.signal)
+        : view === 'players' ? await playersData(id, round, controller.signal)
+          : await fetchData(apiView(view), id, round, controller.signal);
     if (mine !== seq) return;
     data = d;
     el.name.textContent = d.tournament.name || id;
