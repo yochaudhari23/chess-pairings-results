@@ -70,17 +70,54 @@ function openFinder() {
   formOpen = true; syncForm(); el.form.scrollIntoView({ block: 'start' }); el.input.focus(); el.input.select(); }
 el.change.addEventListener('click', openFinder);
 
-// ---------- theme (light / dark) ----------
+// ---------- theme: Light (white), Dark (graphite), Material (slate grey), Warm (walnut) ----------
+const THEMES = { light: { label: 'Light', bar: '#F3F4F8' }, dark: { label: 'Dark', bar: '#0B0B0C' }, material: { label: 'Material', bar: '#1A1E24' }, warm: { label: 'Warm', bar: '#15120E' } };
 const themeBtn = $('theme-toggle');
+const themeMenu = $('theme-menu');
+const themeOpts = [...themeMenu.querySelectorAll('[data-theme-opt]')];
 function applyTheme(t, save) {
-  document.documentElement.setAttribute('data-theme', t);
-  themeBtn.setAttribute('aria-label', t === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
+  if (!THEMES[t]) t = 'dark';
+  const root = document.documentElement;
+  root.setAttribute('data-palette', t);
+  root.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
+  themeBtn.setAttribute('aria-label', `Theme: ${THEMES[t].label}`);
   themeBtn.title = themeBtn.getAttribute('aria-label');
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#0B0B0C' : '#F3F4F8');
+  for (const o of themeOpts) o.setAttribute('aria-checked', String(o.dataset.themeOpt === t));
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[t].bar);
   if (save) { try { localStorage.setItem('theme', t); } catch { /* storage unavailable */ } }
 }
-applyTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark', false);
-themeBtn.addEventListener('click', () => applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true));
+applyTheme(document.documentElement.getAttribute('data-palette') || (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'), false);
+function openThemeMenu(focusFirst) {
+  themeMenu.hidden = false;
+  themeBtn.setAttribute('aria-expanded', 'true');
+  const cur = themeOpts.find((o) => o.getAttribute('aria-checked') === 'true') || themeOpts[0];
+  if (focusFirst) cur.focus();
+}
+function closeThemeMenu(refocus) {
+  if (themeMenu.hidden) return;
+  themeMenu.hidden = true;
+  themeBtn.setAttribute('aria-expanded', 'false');
+  if (refocus) themeBtn.focus();
+}
+themeBtn.addEventListener('click', () => (themeMenu.hidden ? openThemeMenu(true) : closeThemeMenu(false)));
+themeBtn.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') { e.preventDefault(); openThemeMenu(true); } });
+themeMenu.addEventListener('click', (e) => {
+  const o = e.target.closest('[data-theme-opt]');
+  if (!o) return;
+  applyTheme(o.dataset.themeOpt, true);
+  closeThemeMenu(true);
+});
+themeMenu.addEventListener('keydown', (e) => {
+  const i = themeOpts.indexOf(document.activeElement);
+  const go = (n) => { e.preventDefault(); themeOpts[(n + themeOpts.length) % themeOpts.length].focus(); };
+  if (e.key === 'ArrowDown') go(i + 1);
+  else if (e.key === 'ArrowUp') go(i - 1);
+  else if (e.key === 'Home') go(0);
+  else if (e.key === 'End') go(themeOpts.length - 1);
+  else if (e.key === 'Escape') { e.preventDefault(); closeThemeMenu(true); }
+  else if (e.key === 'Tab') closeThemeMenu(false);
+});
+document.addEventListener('pointerdown', (e) => { if (!themeMenu.hidden && !e.target.closest('.theme-wrap')) closeThemeMenu(false); });
 
 const VIEWS = ['pairings', 'ranking', 'players', 'details'];
 // The players list is read from the ranking page (it lists every player with number, rating and federation).

@@ -947,3 +947,41 @@ header.site::before { content: ""; position: absolute; z-index: -1; pointer-even
   header.site::before { background: color-mix(in srgb, var(--background) 94%, transparent); }
 }
 html { scroll-padding-top: 5.5rem; }
+
+/* ---------- Theme palettes: Dark is graphite (above); Material is slate grey; Warm is walnut ----------
+   data-theme="dark" carries every dark-mode rule; data-palette swaps the colours on top of it. */
+:root[data-theme="dark"][data-palette="material"] {
+  --background: #1A1E24; --foreground: #ECE8E1; --card: #242A33; --card-2: #1E232A; --border: #343C48; --muted-foreground: #A5ADB8;
+  --accent-soft: #3B3522; --nav: #161A1F; --draw-bg: #4A525E; --disc-b: #0E1013; --ok-bg: #213529;
+  --glow-a: rgb(242 185 53 / .16); --glow-b: rgb(70 110 170 / .20); --sq: rgb(236 232 225 / .07); --dots: rgb(236 232 225 / .05);
+}
+:root[data-theme="dark"][data-palette="material"] .rs-black { background: #5A6473; }
+:root[data-theme="dark"][data-palette="warm"] {
+  --background: #15120E; --foreground: #F1EAE0; --card: #201B15; --card-2: #1A1611; --border: #332B21; --muted-foreground: #B3A695;
+  --accent-soft: #3A2F1B; --nav: #100D0A; --draw-bg: #4E4436; --disc-b: #0A0806; --ok-bg: #1F2E1F;
+  --glow-a: rgb(242 185 53 / .18); --glow-b: rgb(170 105 55 / .16); --sq: rgb(241 234 224 / .06); --dots: rgb(241 234 224 / .045);
+}
+:root[data-theme="dark"][data-palette="warm"] .rs-black { background: #5E5242; }
+
+/* ---------- Theme menu (from the header's theme button) ---------- */
+.theme-wrap { position: relative; }
+.theme-menu { position: absolute; top: calc(100% + .5rem); right: 0; z-index: 40; width: 13.5rem; padding: .375rem; display: grid; gap: .125rem;
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: 0 12px 32px -8px rgb(0 0 0 / .35); }
+.theme-menu [role="menuitemradio"] { display: flex; align-items: center; gap: .625rem; width: 100%; min-height: 2.75rem; padding: .375rem .5rem;
+  border: 0; border-radius: var(--r-md); background: none; color: var(--foreground); text-align: left; font: inherit; cursor: pointer; }
+.theme-menu [role="menuitemradio"]:hover { background: var(--card-2); }
+.theme-menu [role="menuitemradio"]:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.theme-menu [aria-checked="true"] { background: var(--accent-soft); }
+.tm-txt { flex: 1; min-width: 0; display: grid; line-height: 1.2; }
+.tm-name { font-weight: 600; font-size: .9375rem; }
+.tm-desc { color: var(--muted-foreground); font-size: .75rem; }
+.tm-check { flex: none; color: var(--accent-text); visibility: hidden; }
+.theme-menu [aria-checked="true"] .tm-check { visibility: visible; }
+/* Swatch: the theme's page colour with a card chip and a gold dot */
+.tm-sw { flex: none; position: relative; width: 2rem; height: 2rem; border-radius: 50%; border: 1px solid var(--border); overflow: hidden; }
+.tm-sw::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 50%; }
+.tm-sw i { position: absolute; right: .3rem; top: .3rem; width: .5rem; height: .5rem; border-radius: 50%; background: #F2B935; }
+.tm-light { background: #F3F4F8; } .tm-light::before { background: #FFFFFF; }
+.tm-dark { background: #0B0B0C; } .tm-dark::before { background: #1C1C1F; }
+.tm-material { background: #1A1E24; } .tm-material::before { background: #2C333E; }
+.tm-warm { background: #15120E; } .tm-warm::before { background: #2A231B; }
