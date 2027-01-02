@@ -469,11 +469,13 @@ function monthTable(rows, months) {
     node('caption', { class: 'sr' }, 'Win percentage per month'),
     node('thead', {}, node('tr', {}, rows.length > 1 ? node('th', { scope: 'col' }, node('span', { class: 'sr' }, 'Player')) : '',
       ...months.map((m) => node('th', { scope: 'col', title: monYear(`${m}-01`) }, monthOf(`${m}-01`).slice(0, 1), node('span', { class: 'sr' }, monthOf(`${m}-01`).slice(1)))))),
-    node('tbody', {}, ...rows.map((r) => node('tr', {},
+    node('tbody', {}, ...rows.map((r, i) => node('tr', { class: i === 1 ? 'row-b' : null },
       rows.length > 1 ? node('th', { scope: 'row', title: r.name }, r.label) : '',
       ...r.data.map((d) => node('td', { class: `bh ${tier(d.winPct)} pl-mc`, title: `${monYear(`${d.month}-01`)}: ${d.played ? `${d.winPct}% from ${d.played} game${d.played === 1 ? '' : 's'}` : 'no games'}` },
         d.played ? String(d.winPct) : '·', node('span', { class: 'sr' }, d.played ? '%' : ' no games'))))))),
-  node('p', { class: 'note hm-key' }, 'Darker brass = higher win percentage · dot = no games that month'));
+  node('p', { class: 'note hm-key' }, rows.length > 1
+    ? 'Darker = higher win percentage · gold row: first player, second colour: second player · dot = no games that month'
+    : 'Darker brass = higher win percentage · dot = no games that month'));
 }
 
 function bandsCard(games, sub = 'Games over the board in the loaded tournaments · points / games') {

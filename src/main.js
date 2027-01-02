@@ -88,7 +88,7 @@ el.change.addEventListener('click', openFinder);
 const THEMES = {
   light: { label: 'Cool', bar: '#F3F4F8', mode: 'light' },
   linen: { label: 'Linen', bar: '#F5F1EA', mode: 'light' },
-  dark: { label: 'AMOLED', bar: '#0B0B0C', mode: 'dark' },
+  dark: { label: 'AMOLED', bar: '#000000', mode: 'dark' },
   material: { label: 'Material', bar: '#1A1E24', mode: 'dark' },
   warm: { label: 'Warm', bar: '#15120E', mode: 'dark' },
 };
