@@ -74,14 +74,28 @@ el.change.addEventListener('click', openFinder);
 // ---------- pinned bars sit under the sticky header: publish both heights for CSS ----------
 {
   const rootStyle = document.documentElement.style;
-  const watch = (elm, prop) => {
+  const watch = (elm, prop, dim = 'height') => {
     if (!elm) return;
-    const set = () => rootStyle.setProperty(prop, `${Math.round(elm.getBoundingClientRect().height)}px`);
+    const set = () => { const v = elm.getBoundingClientRect()[dim]; if (v || dim === 'height') rootStyle.setProperty(prop, `${Math.round(v)}px`); };
     set();
     if ('ResizeObserver' in window) new ResizeObserver(set).observe(elm);
   };
   watch(document.querySelector('header.site'), '--hdr-h');
   watch($('pinbar'), '--pin-h');
+  watch($('back-to-list'), '--back-w', 'width');
+  // A list filter pinned at the header line on a page with Back (a player's page) shares its row with Back.
+  let queued = false;
+  const markStuck = () => {
+    queued = false;
+    const back = $('back-to-list');
+    const hdr = parseFloat(rootStyle.getPropertyValue('--hdr-h')) || 0;
+    for (const bar of document.querySelectorAll('#results .tf-bar')) {
+      bar.classList.toggle('stuck', !back.hidden && Math.abs(bar.getBoundingClientRect().top - hdr) < 2);
+    }
+  };
+  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(markStuck); } };
+  addEventListener('scroll', queue, { passive: true });
+  addEventListener('resize', queue);
 }
 
 // ---------- theme: Cool (white), Linen (warm white), AMOLED (graphite), Material (slate grey), Warm (walnut) ----------
