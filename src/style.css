@@ -1097,3 +1097,6 @@ html { overscroll-behavior-y: contain; }
 /* Space between the tournament name section and whatever comes first below it (a card, or the round bar) */
 .t-head { margin-bottom: .75rem; }
 .pinbar { margin-top: 0; }
+/* …but when the round bar or player filter follows, the two sections join with no gap */
+#view:has(~ #results #round-nav:not([hidden])) .t-head,
+#view:has(~ #results #filter-wrap:not([hidden])) .t-head { margin-bottom: 0; }
