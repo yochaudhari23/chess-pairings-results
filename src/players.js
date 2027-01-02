@@ -10,6 +10,7 @@ import {
   validatePlayerQuery, parsePlayerKey, playerKey, careerSummary, rankNumber, finishPercent, ordinal, winStats,
   lastTwelveMonths, winByMonth, winByTimeControl, latestRating, playerDetails,
 } from '../shared/players.js';
+import { tournamentFilterBar, FILTER_MIN } from './tfilter-ui.js';
 import { outcomeCode, scoreByRatingBand, meetingsIn, headToHead, formatScore, sharedTournaments } from '../shared/compare.js';
 import { fideProfileUrl } from '../shared/source.js';
 import { getMe, isMe, setMe, clearMe } from './me.js';
@@ -487,7 +488,7 @@ function bandsCard(games, sub = 'Games over the board in the loaded tournaments 
       }))))));
 }
 
-function tournamentList(ts, hereId) {
+function tournamentList(ts, hereId, { filter = true } = {}) {
   const shown = 10;
   const item = (t) => {
     const r = rankNumber(t.rank);
@@ -502,11 +503,29 @@ function tournamentList(ts, hereId) {
       t.snr ? internalLink(tournamentHref(t.id, t.snr), { class: `pl-rank${r && r <= 3 && !live ? ' lead' : ''}`, title: 'Results in this tournament' }, ...rankKids, node('span', { class: 'sr' }, ` — results in ${t.name}`))
         : node('span', { class: 'pl-rank' }, ...rankKids));
   };
-  const list = node('ul', { class: 's-results pl-tlist' }, ...ts.slice(0, shown).map(item));
-  const more = ts.length > shown ? node('button', { type: 'button', class: 'secondary pl-more' }, `Show all ${ts.length}`) : '';
-  if (more) more.addEventListener('click', () => { list.replaceChildren(...ts.map(item)); applyWidths(list); more.remove(); });
-  return node('section', { class: 'pl-tsec' }, sectionTitle(`Tournaments (${ts.length})`, 'h3', 'pl-h'), list, more);
+  const list = node('ul', { class: 's-results pl-tlist' });
+  const sec = node('section', { class: 'pl-tsec' }, sectionTitle(`Tournaments (${ts.length})`, 'h3', 'pl-h'), list);
+  let more = null;
+  // Shows the first ten, with "Show all"; a filtered list shows every match.
+  const render = (items, all) => {
+    more?.remove(); more = null;
+    const cut = all ? items : items.slice(0, shown);
+    list.replaceChildren(...cut.map(item));
+    applyWidths(list);
+    if (cut.length < items.length) {
+      more = node('button', { type: 'button', class: 'secondary pl-more' }, `Show all ${items.length}`);
+      more.addEventListener('click', () => render(items, true));
+      list.after(more);
+    }
+  };
+  render(ts, false);
+  /** For a filter outside the list (home): show these items; hide the section when none match. */
+  sec.setItems = (items, filtering) => { render(items, filtering); sec.hidden = !items.length; };
+  if (filter && ts.length >= FILTER_MIN) list.before(tournamentFilterBar(ts, describeCareerT, (items, filtering) => render(items, filtering)));
+  return sec;
 }
+/** A career list entry, for the tournament filter (the player database gives only the end date). */
+export const describeCareerT = (t) => ({ name: t.name, end: t.endDate });
 
 // ---------- Compare players ----------
 async function showCompare(ka, kb) {

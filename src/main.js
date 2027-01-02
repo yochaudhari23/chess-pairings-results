@@ -1,3 +1,4 @@
+import { tournamentFilterBar, FILTER_MIN } from './tfilter-ui.js';
 import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import './style.css';
@@ -69,6 +70,19 @@ function openFinder() {
   if (playersMode) { history.pushState({}, '', location.pathname); route('none'); }
   formOpen = true; syncForm(); el.form.scrollIntoView({ block: 'start' }); el.input.focus(); el.input.select(); }
 el.change.addEventListener('click', openFinder);
+
+// ---------- pinned bars sit under the sticky header: publish both heights for CSS ----------
+{
+  const rootStyle = document.documentElement.style;
+  const watch = (elm, prop) => {
+    if (!elm) return;
+    const set = () => rootStyle.setProperty(prop, `${Math.round(elm.getBoundingClientRect().height)}px`);
+    set();
+    if ('ResizeObserver' in window) new ResizeObserver(set).observe(elm);
+  };
+  watch(document.querySelector('header.site'), '--hdr-h');
+  watch($('pinbar'), '--pin-h');
+}
 
 // ---------- theme: Cool (white), Linen (warm white), AMOLED (graphite), Material (slate grey), Warm (walnut) ----------
 const THEMES = {
@@ -1377,7 +1391,7 @@ function route(urlMode) {
 // ---------- advanced tournament search ----------
 const adv = {
   box: $('adv'), chips: $('s-chips'), loc: $('s-location'), from: $('s-from'), to: $('s-to'),
-  country: $('s-country'), state: $('s-state'), go: $('s-go'), reset: $('s-reset'), status: $('s-status'), list: $('s-results'),
+  country: $('s-country'), state: $('s-state'), go: $('s-go'), reset: $('s-reset'), status: $('s-status'), list: $('s-results'), filter: $('s-filter'),
 };
 const two = (n) => String(n).padStart(2, '0');
 const isoDay = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
@@ -1478,6 +1492,7 @@ async function runSearch() {
   const name = parseTournamentInput(el.input.value) ? '' : el.input.value;
   const v = validateSearch({ name, location: adv.loc.value, from: adv.from.value, to: adv.to.value, country: adv.country.value, state: adv.state.value });
   adv.list.replaceChildren();
+  adv.filter.replaceChildren();
   if (!v.ok) { adv.status.textContent = v.message; return; }
   searchCtl?.abort();
   searchCtl = new AbortController();
@@ -1492,6 +1507,7 @@ async function runSearch() {
     if (d.truncated) notes.push('· search limit reached, narrow the dates to see all');
     adv.status.textContent = notes.join(' ');
     const labels = disambiguate(d.tournaments);
+    const rows = new Map();
     d.tournaments.forEach((t, i) => {
       const li = document.createElement('li');
       const b = document.createElement('button');
@@ -1510,8 +1526,14 @@ async function runSearch() {
       b.title = t.id;
       b.addEventListener('click', () => { formOpen = false; syncForm(); el.input.value = t.id; load(t.id, 1, 'pairings', { url: 'push', focus: true }); });
       li.append(b);
+      rows.set(t, li);
       adv.list.append(li);
     });
+    // Narrow the results without a new search: name or place, live / upcoming / finished, year.
+    if (n >= FILTER_MIN) {
+      adv.filter.replaceChildren(tournamentFilterBar(d.tournaments, (t) => ({ name: t.name, place: [t.location, t.state].filter(Boolean).join(' '), start: t.from, end: t.to }),
+        (items) => adv.list.replaceChildren(...items.map((t) => rows.get(t)))));
+    }
   } catch (e) {
     if (e?.name !== 'AbortError') adv.status.textContent = e instanceof ApiError ? e.message : 'Search failed. Try again.';
   } finally {

@@ -4,7 +4,8 @@
 import { node, icon, applyWidths } from './dom.js';
 import { searchPlayers, fetchCareer } from './api.js';
 import { getMe, setMe, clearMe, isMe } from './me.js';
-import { careerParts, careerHref } from './players.js';
+import { careerParts, careerHref, describeCareerT } from './players.js';
+import { tournamentFilterBar, FILTER_MIN } from './tfilter-ui.js';
 import { validatePlayerQuery } from '../shared/players.js';
 
 const { avatar, tournamentList, youTag } = careerParts;
@@ -136,18 +137,27 @@ async function showMine(me) {
   const live = ts.filter((t) => t.endDate && t.endDate >= today());
   const rest = ts.filter((t) => !live.includes(t));
   const blocks = [];
+  const secs = [];
   if (live.length) {
-    const sec = tournamentList(live);
+    const sec = tournamentList(live, undefined, { filter: false });
+    secs.push([sec, live]);
     sec.classList.add('home-live');
     sec.querySelector('h3')?.replaceChildren(node('span', { class: 'sec-ic live-dot', 'aria-hidden': 'true' }, icon(...P.live)), `Playing now (${live.length})`);
     blocks.push(sec);
   }
   if (rest.length) {
-    const sec = tournamentList(rest);
+    const sec = tournamentList(rest, undefined, { filter: false });
+    secs.push([sec, rest]);
     const h = sec.querySelector('h3');
     if (h?.lastChild) h.lastChild.textContent = `Your tournaments (${rest.length})`;
     blocks.push(sec);
   }
-  body.replaceChildren(...blocks.map((b) => node('div', { class: 'card home-card' }, b)));
+  const cards = blocks.map((b) => node('div', { class: 'card home-card' }, b));
+  // One filter over both lists; a list with no matches hides with its card.
+  const bar = ts.length >= FILTER_MIN ? tournamentFilterBar(ts, describeCareerT, (items, filtering) => {
+    const hit = new Set(items);
+    secs.forEach(([sec, part], i) => { sec.setItems(part.filter((t) => hit.has(t)), filtering); cards[i].hidden = sec.hidden; });
+  }) : '';
+  body.replaceChildren(...[bar, ...cards].filter(Boolean));
   applyWidths(body);
 }

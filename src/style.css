@@ -114,9 +114,6 @@ header.site { padding-block: .875rem .5rem; }
 h1 { font-family: var(--font-num); font-weight: 700; font-size: 1.5rem; line-height: 1; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sub { margin: .2rem 0 0; color: var(--muted-foreground); font-size: .75rem; }
 .hdr-actions { display: flex; gap: .5rem; }
-#theme-toggle .moon { display: none; }
-:root[data-theme="dark"] #theme-toggle .sun { display: none; }
-:root[data-theme="dark"] #theme-toggle .moon { display: block; }
 
 /* ---------- cards ---------- */
 .panel, .card, .hero { background: var(--card); color: var(--foreground); border: 1px solid var(--border); border-radius: var(--r-xl); box-shadow: var(--shadow); }
@@ -946,7 +943,7 @@ header.site::before { content: ""; position: absolute; z-index: -1; pointer-even
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   header.site::before { background: color-mix(in srgb, var(--background) 94%, transparent); }
 }
-html { scroll-padding-top: 5.5rem; }
+html { scroll-padding-top: calc(var(--hdr-h, 5rem) + var(--pin-h, 0px) + .5rem); }
 
 /* ---------- Theme palettes: Dark is graphite (above); Material is slate grey; Warm is walnut ----------
    data-theme="dark" carries every dark-mode rule; data-palette swaps the colours on top of it. */
@@ -995,3 +992,35 @@ html { scroll-padding-top: 5.5rem; }
 .tm-dark { background: #0B0B0C; } .tm-dark::before { background: #1C1C1F; }
 .tm-material { background: #1A1E24; } .tm-material::before { background: #2C333E; }
 .tm-warm { background: #15120E; } .tm-warm::before { background: #2A231B; }
+
+/* ---------- Pinned bars: rounds + player filter, and tournament-list filters, stay under the header ----------
+   --hdr-h is the header's height (set from main.js). The bar's frosted band runs edge to edge like the header's;
+   its top padding sits under the header's fade so nothing in the bar is blurred by it. */
+.pinbar, .tf-bar { position: sticky; top: var(--hdr-h, 0px); z-index: 20; isolation: isolate; }
+.pinbar::before, .tf-bar::before { content: ""; position: absolute; z-index: -1; pointer-events: none; top: 0; bottom: -.625rem; left: calc(50% - 50vw); right: calc(50% - 50vw);
+  background: color-mix(in srgb, var(--background) 80%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - .625rem), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - .625rem), transparent); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .pinbar::before, .tf-bar::before { background: color-mix(in srgb, var(--background) 95%, transparent); }
+}
+.pinbar { padding: .5rem 0 .125rem; margin-top: .25rem; }
+.pinbar .controls { margin-top: 0; }
+.pinbar #filter-wrap { margin: .5rem 0 .25rem; }
+#view[hidden] ~ #results .pinbar .controls { display: none; }
+/* Inside a card the band stays the card's width, not the page's */
+.card .tf-bar::before, .home-card .tf-bar::before { left: -1rem; right: -1rem; }
+.tf-bar { padding: .5rem 0 .25rem; margin-bottom: .5rem; }
+.tf-bar .filter-box { margin: 0; }
+.tf-chips { display: flex; gap: .375rem; margin-top: .5rem; overflow-x: auto; scrollbar-width: none; padding: 2px; margin-inline: -2px; }
+.tf-chips::-webkit-scrollbar { display: none; }
+/* The chip row scrolls sideways; it must not widen its card or the page */
+.tf-bar { min-width: 0; }
+.tf-chips { contain: inline-size; }
+.tf-chip { flex: none; display: inline-flex; align-items: center; gap: .3rem; min-height: 2rem; padding: 0 .75rem; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--card); color: var(--foreground); font-size: .8125rem; font-weight: 500; white-space: nowrap; }
+.tf-chip .tf-n { color: var(--muted-foreground); font-size: .75rem; font-weight: 600; }
+.tf-chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+.tf-chip[aria-pressed="true"] .tf-n { color: inherit; }
+.tf-count { margin: .375rem 0 0; font-size: .75rem; color: var(--muted-foreground); }
+#s-filter { display: contents; }
