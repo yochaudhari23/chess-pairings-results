@@ -142,8 +142,6 @@ h1 { font-family: var(--font-num); font-weight: 700; font-size: 1.5rem; line-hei
 .sibling { margin-top: .625rem; position: relative; z-index: 1; display: flex; align-items: center; gap: .625rem; }
 .sibling label { flex: none; margin: 0; font-size: .75rem; font-weight: 600; color: var(--muted-foreground); }
 .sibling select { flex: 1; min-width: 0; height: 2.5rem; min-height: 2.5rem; padding-block: 0; font-size: .875rem; background-color: var(--card-2); border-color: transparent; font-weight: 600; }
-#copy-status { margin: .375rem 0 0; }
-#copy-status:empty { display: none; }
 
 /* ---------- page tabs: bottom bar on phones, segmented control on wide screens ---------- */
 .view-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -1051,10 +1049,3 @@ header.site::before, .pinbar::before, .tf-bar::before { -webkit-backdrop-filter:
 .t-head #t-name { margin-top: 0; }
 .t-head .sibling { margin-top: .5rem; }
 .t-head .sibling select { background-color: var(--card); border-color: var(--border); }
-/* Info page: the tools that used to sit in the tournament card */
-.t-tools { display: flex; align-items: center; gap: .5rem; margin-top: .625rem; padding: .375rem .375rem .375rem .75rem; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--card); }
-.t-tools:not([hidden]) { display: flex; }
-.t-tools-top { display: contents; }
-.t-tools #t-status { order: 0; flex: none; }
-.t-tools .hero-meta { order: 1; flex: 1; min-width: 0; margin: 0; font-size: .8125rem; }
-.t-tools .hero-actions { order: 2; margin: 0 0 0 auto; }

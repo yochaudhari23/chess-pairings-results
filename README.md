@@ -33,7 +33,7 @@ Round results come from each player's page in each tournament (at most 3 request
 
 **Terms of use:** Chess-Results' terms (Impressum §3) do not allow copying tournament data and publishing it on other sites without the owner's consent. The operator of this deployment has confirmed they have that consent. Anyone else deploying this project needs their own.
 
-Note: Chess-Results' full crosstable (`art=4`) ignores the round parameter and always shows the latest state, so per-round rankings use `art=1&rd=N` instead; use "Open on Chess-Results" for the original page.
+Note: Chess-Results' full crosstable (`art=4`) ignores the round parameter and always shows the latest state, so per-round rankings use `art=1&rd=N` instead.
 
 ## How it works
 
@@ -94,7 +94,7 @@ No credentials are stored in this repo; `wrangler login` keeps them locally.
 
 ## Limits
 
-- Cache is per Worker isolate, so a result can be up to ~60 s old; "Refresh Results" re-requests within that bound.
+- Cache is per Worker isolate, so a result can be up to ~60 s old; reloading the page re-requests within that bound.
 - "Data retrieved" is when the Worker fetched the page, not when the result was officially published. The source's own "last update" text is shown separately when present.
 
 ### Finished tournaments ("Show tournament details")

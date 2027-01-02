@@ -3,7 +3,7 @@ import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import './style.css';
 import { normalizeTournamentId, parseRound, parseTournamentInput, parsePlayerNo, parseComparePair } from '../shared/ids.js';
-import { buildSourceUrl, buildPlayerUrl, buildDetailsUrl, fideProfileUrl } from '../shared/source.js';
+import { fideProfileUrl } from '../shared/source.js';
 import { recordFromGames, meetingsIn, headToHead, formatScore, eloExpected, sharedTournaments, sourceNumber, ratingNumber, outcomeCode, scoreByRatingBand } from '../shared/compare.js';
 import { fetchData, searchTournaments, ApiError, markDetailsShown } from './api.js';
 import { node, icon, applyWidths } from './dom.js';
@@ -20,11 +20,10 @@ const el = {
   form: $('tournament-form'), input: $('tournament-input'), tErr: $('tournament-error'),
   view: $('view'), name: $('t-name'), select: $('round-select'), prev: $('prev'), next: $('next'),
   sibWrap: $('sibling-wrap'), sib: $('sibling-select'), tabs: [...document.querySelectorAll('.view-tabs button[data-view]')],
-  refresh: $('refresh'), copy: $('copy'), copyStatus: $('copy-status'), source: $('source-link'),
   results: $('results'), filterWrap: $('filter-wrap'), filter: $('filter'), clearFilter: $('clear-filter'), meFilter: $('me-filter'), myCareer: $('my-career'),
   status: $('status'), list: $('board-list'), retrieved: $('retrieved'),
   fab: $('tab-fab'), change: $('change-tournament'), back: $('back-to-list'), backLabel: $('back-label'), roundNav: $('round-nav'),
-  pills: $('round-pills'), tStatus: $('t-status'), tMeta: $('t-meta'),
+  pills: $('round-pills'),
 };
 
 // After a tournament has loaded the ID form folds away behind one "Load another tournament" button.
@@ -1219,34 +1218,15 @@ function showUpdated(at) {
   el.retrieved.title = 'When Hall of Heroes last fetched this page from Chess-Results';
 }
 
-/** Status chip and one meta line in the tournament card (only facts the page itself shows). */
-function setHero(d, view, round) {
-  const chip = (txt, live) => { el.tStatus.hidden = !txt; el.tStatus.textContent = txt; el.tStatus.classList.toggle('live', !!live); };
-  const meta = [];
-  if (d?.rounds?.length) meta.push(`${d.rounds.length} round${d.rounds.length === 1 ? '' : 's'} published`);
-  if (!d) { chip(''); el.tMeta.textContent = ''; return; }
-  if (view === 'pairings' && d.boards) {
-    const pending = d.boards.filter((b) => b.kind === 'pending').length;
-    chip(pending ? `Round ${round} · ${pending} to finish` : `Round ${round} · complete`, pending > 0);
-    meta.push(`${d.boards.length} boards`);
-  } else if (view === 'ranking') chip(`After round ${round}`);
-  else chip('');
-  el.tMeta.textContent = meta.join(' · ');
-}
 
-const sourceHref = (id, round, view) => (view === 'details' ? buildDetailsUrl(id) : buildSourceUrl(id, round, apiView(view)));
 
 function updateChrome(id, round, view, player, compare) {
   const sub = !!(player || compare);
   el.view.hidden = false;
-  el.source.href = player ? buildPlayerUrl(id, player) : sourceHref(id, round, compare ? 'pairings' : view);
-  el.copyStatus.textContent = '';
   for (const t of el.tabs) t.setAttribute('aria-pressed', String(sub ? t.dataset.view === 'players' : t.dataset.view === view));
   syncFab(sub && view !== 'pairings' && view !== 'ranking' ? 'players' : view);
   // On a profile or comparison the round and tournament pickers don't apply; offer a way back instead.
   el.roundNav.hidden = sub || view === 'details' || view === 'players';
-  // Refresh, copy link, Chess-Results link, status and counts live on the Info page only.
-  $('t-tools').hidden = sub || view !== 'details';
   el.back.hidden = !sub;
   el.backLabel.replaceChildren('Back', node('span', { class: 'more' }, view === 'players' ? ' to players' : view === 'details' ? ' to details' : ` to ${view === 'ranking' ? 'standings after' : 'round'} ${round}`));
   if (sub) el.sibWrap.hidden = true;
@@ -1293,7 +1273,6 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
   el.list.replaceChildren();
   el.retrieved.textContent = '';
   el.filterWrap.hidden = true;
-  el.refresh.disabled = true;
   setStatus(compare ? 'Loading both players…' : player ? 'Loading player…' : view === 'ranking' ? 'Loading standings…' : view === 'players' ? 'Loading players…' : view === 'details' ? 'Loading details…' : 'Loading pairings…');
 
   try {
@@ -1305,7 +1284,6 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
     data = d;
     el.name.textContent = d.tournament.name || id;
     if (player || compare) {
-      setHero(null);
       document.title = compare
         ? `${d.a.player.name} vs ${d.b.player.name} · ${d.tournament.name || id} · Hall of Heroes`
         : `${d.player.name} · ${d.tournament.name || id} · Hall of Heroes`;
@@ -1318,7 +1296,6 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
     document.title = `${d.tournament.name || id} · ${view === 'ranking' ? `Standings after ${round}` : view === 'players' ? 'Players' : view === 'details' ? 'Details' : `Round ${round}`} · Hall of Heroes`;
     fillRounds(d.rounds, round);
     fillSiblings(d.siblings, id);
-    setHero(d, view, round);
     el.filterWrap.hidden = view === 'details';
     renderBoards();
     if (view === 'details') loadTournamentStats(id);
@@ -1331,7 +1308,6 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
       return load(id, fallbackRound, view, { url: 'replace', focus, fallbackRound: null });
     }
     data = null;
-    setHero(null);
     const t = e.data?.tournament;
     el.name.textContent = t?.name || id;
     if (e.data?.siblings && !player && !compare) fillSiblings(e.data.siblings, id);
@@ -1351,7 +1327,6 @@ async function load(id, round, view, { url = 'push', focus = false, fallbackRoun
         node('p', { class: 'note' }, 'Chess-Results keeps finished tournaments (ended more than 5 days ago) behind this button to reduce automatic scanning. Press it once to load this tournament for your visit.'), btn));
     }
   } finally {
-    if (mine === seq) el.refresh.disabled = false;
     if (focus && mine === seq) el.results.focus({ preventScroll: false });
   }
 }
@@ -1392,7 +1367,6 @@ function route(urlMode) {
   if (!round) {
     el.view.hidden = false; el.name.textContent = id; el.list.replaceChildren(); el.filterWrap.hidden = true;
     el.input.value = id; showTournamentError('');
-    el.source.href = sourceHref(id, 1, view);
     for (const t of el.tabs) t.setAttribute('aria-pressed', String(t.dataset.view === view));
     fillRounds([], 1);
     setStatus(`Invalid round “${rawRound}”. Round must be a positive whole number.`, 'err');
@@ -1649,7 +1623,6 @@ const step = (d) => {
 };
 el.prev.addEventListener('click', () => step(-1));
 el.next.addEventListener('click', () => step(1));
-el.refresh.addEventListener('click', () => current.tournament && (ts = null, liveRound.delete(current.tournament), true) && load(current.tournament, current.round, current.view, { url: 'none', player: current.player, compare: current.compare }));
 el.filter.addEventListener('input', () => {
   renderBoards();
   if (current.tournament) setUrl(current.tournament, current.round, current.view, 'replace');
@@ -1674,17 +1647,6 @@ el.clearFilter.addEventListener('click', () => {
   renderBoards();
   if (current.tournament) setUrl(current.tournament, current.round, current.view, 'replace');
   el.filter.focus();
-});
-el.copy.addEventListener('click', async () => {
-  if (!current.tournament) return;
-  const link = urlFor(current.tournament, current.round, current.view, filterValue(), { player: current.player, compare: current.compare }).href;
-  try {
-    await navigator.clipboard.writeText(link);
-    el.copyStatus.textContent = 'Link copied.';
-  } catch {
-    el.copyStatus.textContent = 'Copy failed. Link: ';
-    el.copyStatus.append(node('a', { href: link }, link));
-  }
 });
 initPlayers({ root: $('pl-view'), navigate: () => route('none') });
 initHome({ root: homeEl, openFinder });
