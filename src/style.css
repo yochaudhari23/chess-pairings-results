@@ -159,18 +159,14 @@ h1 { font-family: var(--font-num); font-weight: 700; font-size: 1.5rem; line-hei
   .tabbar { order: 99; position: sticky; bottom: calc(.75rem + env(safe-area-inset-bottom)); z-index: 20; display: flex; align-items: center; gap: .625rem; margin: .875rem 0 .75rem; }
   .view-tabs { flex: 1; min-width: 0; display: flex; gap: .125rem; padding: .375rem; background: var(--nav); border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: 999px;
     box-shadow: 0 10px 28px -10px rgb(16 24 40 / .28), 0 2px 6px rgb(16 24 40 / .06); }
-  .view-tabs button { position: relative; flex: 1 1 0; min-width: 0; flex-direction: row; gap: .375rem; min-height: 3.125rem; padding: 0 .5rem; border-radius: 999px; font-size: .8125rem;
+  .view-tabs button { position: relative; flex: 1 1 0; min-width: 0; min-height: 3.25rem; padding: 0; border-radius: 999px; color: var(--muted-foreground);
     transition: background-color .2s ease, color .2s ease; }
-  .view-tabs button .ic { width: 23px; height: 23px; flex: none; }
-  .view-tabs button > span:not(.tab-badge) { display: none; }
-  .view-tabs button[aria-pressed="true"] { flex: 0 0 auto; padding: 0 .9rem; background: var(--accent-soft); color: var(--accent-text); font-weight: 700; }
-  .view-tabs button[aria-pressed="true"] > span:not(.tab-badge) { display: inline; white-space: nowrap; }
-  .tab-badge { position: absolute; top: .3rem; left: calc(50% + .35rem); }
-  .view-tabs button[aria-pressed="true"] .tab-badge { left: auto; right: .35rem; }
+  .view-tabs button .ic { width: 27px; height: 27px; flex: none; }
+  .view-tabs .tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .view-tabs button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); }
   .tab-fab { flex: none; width: 3.875rem; height: 3.875rem; padding: 0; border-radius: 50%; background: var(--nav); color: var(--foreground); border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
     box-shadow: 0 10px 28px -10px rgb(16 24 40 / .28), 0 2px 6px rgb(16 24 40 / .06); }
-  .tab-fab .ic { width: 28px; height: 28px; }
-  .tab-fab .play { fill: var(--nav); }
+  .tab-fab .ic { width: 27px; height: 27px; }
   @media (prefers-reduced-motion: reduce) { .view-tabs button { transition: none; } }
 }
 @media (min-width: 720px) {
@@ -179,9 +175,10 @@ h1 { font-family: var(--font-num); font-weight: 700; font-size: 1.5rem; line-hei
   .view-tabs button { flex-direction: row; gap: .4rem; min-height: 2.5rem; padding: .25rem 1rem; font-size: .875rem; font-weight: 600; color: var(--muted-foreground); }
   .view-tabs button[aria-pressed="true"] { background: var(--accent); color: var(--accent-foreground); }
   .view-tabs .ic { width: 18px; height: 18px; }
-  .tabbar { display: block; }
-  .tab-fab { display: none; }
-  .tab-badge { margin-left: .125rem; }
+  .tabbar { display: flex; align-items: center; gap: .5rem; }
+  .tabbar .view-tabs { margin: .25rem 0 .5rem; }
+  .tab-fab { width: 2.75rem; height: 2.75rem; margin: .25rem 0 .5rem; padding: 0; border-radius: 50%; background: var(--card); color: var(--foreground); border: 1px solid var(--border); }
+  .tab-fab .ic { width: 20px; height: 20px; }
 }
 
 /* ---------- round pills ---------- */
@@ -901,7 +898,6 @@ body::after {
   .sched-table th, .sched-table td { padding-inline: .375rem; }
 }
 @media (max-width: 719.98px) {
-  .view-tabs button[aria-pressed="true"] .tab-badge { position: static; margin-left: .125rem; }
 }
 @media (max-width: 379.98px) {
   .sched-table { font-size: .8125rem; }
@@ -909,3 +905,16 @@ body::after {
   .tab-fab { width: 3.5rem; height: 3.5rem; }
   .tabbar { gap: .5rem; }
 }
+
+/* Tab icons: outline when not selected, filled when selected. */
+.view-tabs .ic-f { display: none; }
+.view-tabs button[aria-pressed="true"] .ic-o { display: none; }
+.view-tabs button[aria-pressed="true"] .ic-f { display: block; }
+.tab-fab { position: relative; }
+.fab-icon { display: inline-grid; place-items: center; line-height: 0; }
+.tab-fab .tab-badge { position: absolute; top: -.125rem; right: -.125rem; }
+.tab-fab[data-mode="info"]:has(.tab-badge:not([hidden])) { color: var(--accent-text); }
+/* The tournament name opens its Info page. */
+#t-name[role="link"] { cursor: pointer; border-radius: 6px; }
+#t-name[role="link"]:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-color: var(--accent); }
+#t-name[role="link"]:focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; }

@@ -22,7 +22,7 @@ const el = {
   refresh: $('refresh'), copy: $('copy'), copyStatus: $('copy-status'), source: $('source-link'),
   results: $('results'), filterWrap: $('filter-wrap'), filter: $('filter'), clearFilter: $('clear-filter'), meFilter: $('me-filter'), myCareer: $('my-career'),
   status: $('status'), list: $('board-list'), retrieved: $('retrieved'),
-  change: $('change-tournament'), back: $('back-to-list'), backLabel: $('back-label'), roundNav: $('round-nav'),
+  fab: $('tab-fab'), change: $('change-tournament'), back: $('back-to-list'), backLabel: $('back-label'), roundNav: $('round-nav'),
   pills: $('round-pills'), tStatus: $('t-status'), tMeta: $('t-meta'),
 };
 
@@ -1015,14 +1015,50 @@ function syncMyCareer() {
 const liveRound = new Map(); // id -> { round, pending }
 function showInfoBadge(id) {
   const b = $('info-badge');
-  const tab = $('tab-details');
   const v = id === current.tournament ? liveRound.get(id) : null;
-  const on = !!(v && v.pending > 0);
+  const on = fabMode === 'info' && !!(v && v.pending > 0);
   b.hidden = !on;
   b.textContent = on ? String(v.round) : '';
-  tab.setAttribute('aria-label', on ? `Info. Round ${v.round} pairings are out` : 'Info');
-  tab.title = on ? `Round ${v.round} pairings are out` : '';
+  if (fabMode === 'info') {
+    const label = on ? `Tournament info. Round ${v.round} pairings are out` : 'Tournament info';
+    el.fab.setAttribute('aria-label', label); el.fab.title = label;
+  }
 }
+
+// ---------- round button beside the tabs: Info on Pairings/Standings, player search on Players, tournament search on Info ----------
+const FAB = {
+  info: { label: 'Tournament info', paths: [['circle', { cx: 12, cy: 12, r: 9.2 }], ['path', { d: 'M12 11v5.5M12 7.6v.2' }]] },
+  psearch: { label: 'Find a player in all tournaments', paths: [['path', { d: 'M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8' }], ['path', { d: 'M3 21a7 7 0 0 1 10.5-6' }], ['circle', { cx: 17.5, cy: 16.5, r: 2.7 }], ['path', { d: 'm21.2 20.2-1.8-1.8' }]] },
+  tsearch: { label: 'Find another tournament', paths: [['circle', { cx: 11, cy: 11, r: 7 }], ['path', { d: 'm20 20-3.6-3.6' }]] },
+};
+let fabMode = null;
+function syncFab(view) {
+  const mode = view === 'details' ? 'tsearch' : view === 'players' ? 'psearch' : 'info';
+  if (mode === fabMode) return;
+  fabMode = mode;
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  for (const [k, v] of Object.entries({ class: 'ic', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(k, v);
+  for (const [tag, attrs] of FAB[mode].paths) { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); svg.append(n); }
+  $('fab-icon').replaceChildren(svg);
+  el.fab.dataset.mode = mode;
+  el.fab.setAttribute('aria-label', FAB[mode].label); el.fab.title = FAB[mode].label;
+  showInfoBadge(current.tournament);
+}
+function openInfo() {
+  if (!current.tournament || (current.view === 'details' && !current.player && !current.compare)) return;
+  load(current.tournament, current.round, 'details', { url: 'push', focus: true });
+  window.scrollTo({ top: 0 });
+}
+el.fab.addEventListener('click', () => {
+  if (fabMode === 'info') openInfo();
+  else if (fabMode === 'psearch') { history.pushState({}, '', searchHref()); route('none'); window.scrollTo({ top: 0 }); }
+  else openFinder();
+});
+// The tournament name opens its Info page.
+el.name.addEventListener('click', openInfo);
+el.name.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openInfo(); } });
+
 async function updateInfoBadge(id, d, view, round) {
   // The pairings pages list every round with pairings (the standings can lag a round behind).
   const count = (p) => (p.boards ?? []).filter((b) => b.kind === 'pending').length;
@@ -1040,11 +1076,6 @@ async function updateInfoBadge(id, d, view, round) {
     } catch { liveRound.set(id, { round: last, pending: 0 }); }
   }
   showInfoBadge(id);
-  const v = liveRound.get(id);
-  if (id === current.tournament && v) {
-    $('latest-round').title = `Latest round (${v.round})`;
-    $('latest-round').setAttribute('aria-label', `Latest round, round ${v.round}`);
-  }
 }
 
 function renderBoards() {
@@ -1117,6 +1148,7 @@ function updateChrome(id, round, view, player, compare) {
   el.source.href = player ? buildPlayerUrl(id, player) : sourceHref(id, round, compare ? 'pairings' : view);
   el.copyStatus.textContent = '';
   for (const t of el.tabs) t.setAttribute('aria-pressed', String(sub ? t.dataset.view === 'players' : t.dataset.view === view));
+  syncFab(sub && view !== 'pairings' && view !== 'ranking' ? 'players' : view);
   // On a profile or comparison the round and tournament pickers don't apply; offer a way back instead.
   el.roundNav.hidden = sub || view === 'details' || view === 'players';
   el.back.hidden = !sub;
@@ -1536,10 +1568,6 @@ el.copy.addEventListener('click', async () => {
 });
 initPlayers({ root: $('pl-view'), navigate: () => route('none') });
 initHome({ root: homeEl, openFinder });
-$('latest-round').addEventListener('click', () => {
-  const last = Math.max(liveRound.get(current.tournament)?.round ?? 0, ...rounds, 0) || null;
-  if (current.tournament && last) { load(current.tournament, last, 'pairings', { url: 'push', focus: true }); window.scrollTo({ top: 0 }); }
-});
 // The logo goes home (your tournaments, or the welcome search).
 $('home-link').addEventListener('click', (ev) => {
   if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
