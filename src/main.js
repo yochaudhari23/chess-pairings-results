@@ -104,6 +104,9 @@ function applyTheme(t, save) {
   themeBtn.title = themeBtn.getAttribute('aria-label');
   for (const o of themeOpts) o.setAttribute('aria-checked', String(o.dataset.themeOpt === t));
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[t].bar);
+  // Tab and home-screen icons: the knight on this theme's colours
+  $('tab-icon')?.setAttribute('href', `${import.meta.env.BASE_URL}icons/fav-${t}.png`);
+  $('touch-icon')?.setAttribute('href', `${import.meta.env.BASE_URL}icons/touch-${t}.png`);
   if (save) { try { localStorage.setItem('theme', t); } catch { /* storage unavailable */ } }
 }
 // The saved choice wins; theme.js may be an older cached copy that only knew light and dark.

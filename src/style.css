@@ -938,7 +938,7 @@ body::after {
   @media (max-width: 719.98px) { .view-tabs, .tab-fab { background: var(--nav); } }
 }
 /* Top header: sticks while scrolling, frosted so the page blurs underneath, fading out at its lower edge. */
-header.site { position: sticky; top: 0; z-index: 25; }
+header.site { position: sticky; top: 0; z-index: 25; isolation: isolate; }
 /* Frosted header: semi-transparent with a strong blur, so rows behind it turn to soft colour, never readable text.
    No faded edge: a fade is where text would show through sharp. */
 header.site::before { content: ""; position: absolute; z-index: -1; pointer-events: none; top: 0; bottom: 0; left: calc(50% - 50vw); right: calc(50% - 50vw);
@@ -1035,3 +1035,8 @@ html { scroll-padding-top: calc(var(--hdr-h, 5rem) + var(--pin-h, 0px) + .5rem);
 .row-b .bh.t2 { background: color-mix(in oklab, var(--secondary) 38%, var(--card-2)); }
 .row-b .bh.t3 { background: color-mix(in oklab, var(--secondary) 65%, var(--card-2)); color: var(--secondary-foreground); }
 .row-b .bh.t4 { background: var(--secondary); color: var(--secondary-foreground); }
+
+/* Keep each frosted band on its own compositing layer: without it the header's blur over the
+   animated backdrop flickers in some browsers. Header and pinned bars share the same recipe. */
+header.site::before, .pinbar::before, .tf-bar::before { transform: translateZ(0); will-change: transform; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+header.site::before { border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
