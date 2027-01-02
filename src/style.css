@@ -523,7 +523,6 @@ dl.facts { margin: .5rem 0 0; display: grid; grid-template-columns: fit-content(
 @media (max-width: 379.98px) { .side .pn { align-self: stretch; flex: none; } .side .pname .meta { margin-left: 0; } }
 
 /* Player and comparison pages: the tournament card shrinks to one line, as in the mockups */
-.controls:has(#back-to-list:not([hidden])) { margin-bottom: .75rem; }
 
 /* ---------- Find a tournament (mockup layout) ---------- */
 #tournament-form.finder { background: none; border: 0; box-shadow: none; padding: 0; margin: .25rem 0 1rem; }
@@ -1033,19 +1032,28 @@ html { scroll-padding-top: calc(var(--hdr-h, 5rem) + var(--pin-h, 0px) + .5rem);
 header.site::before, .pinbar::before, .tf-bar::before { -webkit-backdrop-filter: var(--pin-blur); backdrop-filter: var(--pin-blur); transition: background-color .2s ease; }
 @media (prefers-reduced-motion: reduce) { header.site::before, .pinbar::before, .tf-bar::before { transition: none; } }
 
-/* Back shares the list filter's row: while a list filter is pinned on a page with Back (a player's page),
-   the filter pins at the header line, leaves room on its left, and the Back bar drops its own band. */
-#results:has(#back-to-list:not([hidden])) .tf-bar { top: var(--hdr-h, 0px); }
-.tf-bar .filter-box { transition: margin-left .15s ease; }
-#results .tf-bar.stuck .filter-box { margin-left: calc(var(--back-w, 0px) + .5rem); }
-#results:has(.tf-bar.stuck) .pinbar::before { visibility: hidden; }
-/* The Back bar lies over the filter row: only its button takes taps, the rest reaches the filter */
-#results:has(.tf-bar.stuck) .pinbar { pointer-events: none; }
-#results:has(.tf-bar.stuck) .pinbar #back-to-list { pointer-events: auto; }
-@media (prefers-reduced-motion: reduce) { .tf-bar .filter-box { transition: none; } }
 
 /* ---------- Tournament heading: name and section under the header, no card ---------- */
-.t-head { padding: .375rem 0 0; }
+/* An opaque band in the page colour, edge to edge: Back (on player and compare pages), the name, the section.
+   It scrolls with the page; only the round and filter bars below it pin. */
+.t-head { position: relative; isolation: isolate; padding: .5rem 0 .625rem; }
+.t-head::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(50% - 50vw); right: calc(50% - 50vw); background: var(--background); }
+.t-head .back-btn { margin-bottom: .5rem; }
+/* The pinned bar hides when it has nothing to show (a player's page has no rounds or player filter) */
+.pinbar:has(#round-nav[hidden]):has(#filter-wrap[hidden]) { display: none; }
 .t-head #t-name { margin-top: 0; }
 .t-head .sibling { margin-top: .5rem; }
 .t-head .sibling select { background-color: var(--card); border-color: var(--border); }
+
+/* ---------- Pull to refresh: a round button that drops from under the header and spins ---------- */
+html { overscroll-behavior-y: contain; }
+.ptr { position: fixed; left: 50%; top: calc(var(--hdr-h, 4.5rem) - 2.75rem); z-index: 24; width: 2.5rem; height: 2.5rem; border-radius: 50%;
+  display: grid; place-items: center; background: var(--card); color: var(--muted-foreground); border: 1px solid var(--border);
+  box-shadow: 0 6px 16px -6px rgb(0 0 0 / .35); pointer-events: none; opacity: 0;
+  transform: translate(-50%, var(--ptr, 0px)) rotate(calc(var(--ptr-n, 0) * 4deg)); transition: opacity .15s ease, color .15s ease; }
+.ptr .ic { width: 20px; height: 20px; }
+.ptr.on { opacity: 1; }
+.ptr.ready { color: var(--accent-text); border-color: var(--accent); }
+.ptr.spin .ic { animation: ptr-spin .8s linear infinite; }
+@keyframes ptr-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ptr.spin .ic { animation-duration: 2.4s; } }

@@ -81,23 +81,15 @@ el.change.addEventListener('click', openFinder);
   };
   watch(document.querySelector('header.site'), '--hdr-h');
   watch($('pinbar'), '--pin-h');
-  watch($('back-to-list'), '--back-w', 'width');
-  // A list filter pinned at the header line on a page with Back (a player's page) shares its row with Back.
   let queued = false;
   // Also: once any pinned bar reaches the header line, the two join and turn opaque (html.pin-joined);
   // until then the header alone stays frosted.
   const atLine = (elm, hdr) => elm.offsetParent !== null && elm.getBoundingClientRect().height > 24 && Math.abs(elm.getBoundingClientRect().top - hdr) < 2;
   const markStuck = () => {
     queued = false;
-    const back = $('back-to-list');
     const hdr = parseFloat(rootStyle.getPropertyValue('--hdr-h')) || 0;
-    // The Back row alone stays frosted; it turns opaque with the header only once a list filter joins it.
-    let joined = back.hidden && atLine($('pinbar'), hdr);
-    for (const bar of document.querySelectorAll('.tf-bar')) {
-      const here = atLine(bar, hdr);
-      joined ||= here;
-      if (bar.closest('#results')) bar.classList.toggle('stuck', !back.hidden && here);
-    }
+    let joined = atLine($('pinbar'), hdr);
+    for (const bar of document.querySelectorAll('.tf-bar')) joined ||= atLine(bar, hdr);
     document.documentElement.classList.toggle('pin-joined', joined);
   };
   const queue = () => { if (!queued) { queued = true; requestAnimationFrame(markStuck); } };
@@ -1666,6 +1658,51 @@ homeEl.addEventListener('click', (ev) => {
 $('find-player').addEventListener('click', () => { history.pushState({}, '', searchHref()); route('none'); window.scrollTo({ top: 0 }); });
 window.addEventListener('popstate', () => route('none'));
 route('replace');
+
+// ---------- pull to refresh (touch screens) ----------
+// At the top of the page, pull down and let go past the mark: a tournament reloads its data from
+// Chess-Results in place; any other page reloads. The browser's own pull-to-refresh is turned off in
+// CSS (overscroll-behavior) so the two never both fire.
+{
+  const MAX = 96, GO = 64;
+  const ind = node('div', { class: 'ptr', 'aria-hidden': 'true' }, icon('M20 11a8 8 0 1 0-2.3 5.7', 'M20 4v7h-7'));
+  const said = node('p', { class: 'sr', role: 'status', 'aria-live': 'polite' });
+  document.body.append(ind, said);
+  let y0 = null, dist = 0, busy = false;
+  const show = (d) => { ind.style.setProperty('--ptr', `${d}px`); ind.style.setProperty('--ptr-n', String(Math.round(d))); ind.classList.toggle('on', d > 0); ind.classList.toggle('ready', d >= GO); };
+  const refreshNow = async () => {
+    said.textContent = 'Refreshing…';
+    if (current.tournament && !el.view.hidden) {
+      ts = null; liveRound.delete(current.tournament);
+      await load(current.tournament, current.round, current.view, { url: 'none', player: current.player, compare: current.compare });
+      said.textContent = 'Updated.';
+    } else location.reload();
+  };
+  addEventListener('touchstart', (e) => {
+    y0 = null;
+    if (busy || e.touches.length !== 1 || window.scrollY > 0 || !themeMenu.hidden) return;
+    if (e.target.closest('input, select, textarea, dialog')) return;
+    y0 = e.touches[0].clientY; dist = 0;
+  }, { passive: true });
+  addEventListener('touchmove', (e) => {
+    if (y0 === null) return;
+    const dy = e.touches[0].clientY - y0;
+    if (dy <= 0 || window.scrollY > 0) { y0 = dy < 0 ? null : y0; dist = 0; show(0); return; }
+    dist = Math.min(MAX, dy * 0.5);
+    show(dist);
+  }, { passive: true });
+  const end = async () => {
+    if (y0 === null) return;
+    y0 = null;
+    if (dist >= GO) {
+      busy = true; ind.classList.add('spin'); show(GO);
+      try { await refreshNow(); } finally { busy = false; ind.classList.remove('spin'); }
+    }
+    dist = 0; show(0);
+  };
+  addEventListener('touchend', end);
+  addEventListener('touchcancel', () => { y0 = null; dist = 0; show(0); });
+}
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {}));
 }
