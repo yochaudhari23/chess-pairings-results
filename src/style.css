@@ -1127,3 +1127,13 @@ a.primary:focus-visible, .home-actions button:focus-visible { outline: 3px solid
   .home-actions > * { flex: none; }
   .home-me .home-title { font-size: 1.75rem; }
 }
+
+/* Desktop: the tab row shares the opaque page band of the header and title section (no strip of
+   background art showing between them), and the Info button matches the tab group's height. */
+@media (min-width: 720px) {
+  .tabbar { position: relative; isolation: isolate; align-items: center; gap: .625rem; margin: 0; padding: .375rem 0 .25rem; }
+  .tabbar::before { content: ""; position: absolute; z-index: -1; pointer-events: none; top: 0; bottom: 0; left: calc(50% - 50vw); right: calc(50% - 50vw); background: var(--background); }
+  .tabbar .view-tabs, .tabbar .tab-fab { margin: 0; }
+  .tabbar .tab-fab { width: 3.125rem; height: 3.125rem; min-width: 3.125rem; }
+  .tabbar .view-tabs { box-shadow: var(--shadow); }
+}
