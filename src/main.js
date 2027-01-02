@@ -70,11 +70,11 @@ function openFinder() {
   formOpen = true; syncForm(); el.form.scrollIntoView({ block: 'start' }); el.input.focus(); el.input.select(); }
 el.change.addEventListener('click', openFinder);
 
-// ---------- theme: Light (white), Linen (warm white), Dark (graphite), Material (slate grey), Warm (walnut) ----------
+// ---------- theme: Cool (white), Linen (warm white), AMOLED (graphite), Material (slate grey), Warm (walnut) ----------
 const THEMES = {
-  light: { label: 'Light', bar: '#F3F4F8', mode: 'light' },
+  light: { label: 'Cool', bar: '#F3F4F8', mode: 'light' },
   linen: { label: 'Linen', bar: '#F5F1EA', mode: 'light' },
-  dark: { label: 'Dark', bar: '#0B0B0C', mode: 'dark' },
+  dark: { label: 'AMOLED', bar: '#0B0B0C', mode: 'dark' },
   material: { label: 'Material', bar: '#1A1E24', mode: 'dark' },
   warm: { label: 'Warm', bar: '#15120E', mode: 'dark' },
 };
